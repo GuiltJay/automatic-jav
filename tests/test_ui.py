@@ -61,9 +61,10 @@ def test_overview_page_desktop(server_url, browser_instance):
     assert "JAV.guru" in page.title()
     assert page.locator("header").is_visible()
 
-    # Verify KPIs
-    kpi_count = page.locator("div.tabular-nums").count()
-    assert kpi_count >= 5
+    # Verify live archive totals and source navigation
+    assert page.locator(".source-card").count() == 4
+    assert page.locator(".total-panel strong").text_content().strip() == "113,476"
+    assert page.locator(".source-count").all_text_contents() == ["28,003", "79,794", "4,708", "941"]
 
     # Verify Command Palette keyboard shortcut
     page.keyboard.press("Meta+K")
@@ -202,6 +203,7 @@ def test_mobile_responsiveness_and_overflow(server_url, browser_instance):
     page.goto(f"{server_url}/index.html")
     page.wait_for_load_state("networkidle")
 
+    assert page.get_by_role("navigation").is_visible()
     scroll_width = page.evaluate("() => document.documentElement.scrollWidth")
     client_width = page.evaluate("() => document.documentElement.clientWidth")
     assert scroll_width <= client_width + 1, f"Horizontal overflow: {scroll_width} > {client_width}"
