@@ -22,6 +22,14 @@ def extract_code(url: str) -> str:
     return m[0].upper() if m else ""
 
 
+def record_date(row: dict, field: str) -> str:
+    date = (row.get(field) or "").strip()
+    if date:
+        return date[:10]
+    match = re.search(r"(\d{4}-\d{2}-\d{2})", row.get("source_file", ""))
+    return match.group(1) if match else ""
+
+
 def build_catalogue():
     os.makedirs(DOCS_DIR, exist_ok=True)
     items: list[dict] = []
@@ -44,11 +52,10 @@ def build_catalogue():
 
     # 2. JAV.guru items (from combined.csv)
     combined_path = os.path.join(RESULTS_DIR, "combined.csv")
-    guru_count = 0
     if os.path.isfile(combined_path):
         with open(combined_path, newline="", encoding="utf-8") as f:
-            reader = csv.DictReader(f)
-            for row in reader:
+            rows = sorted(csv.DictReader(f), key=lambda row: record_date(row, "date_added"), reverse=True)
+            for row in rows[:1000]:
                 url = (row.get("page_url") or "").strip()
                 if not url or url in seen_urls:
                     continue
@@ -62,15 +69,11 @@ def build_catalogue():
                     "i": (row.get("image_url") or "").strip(),
                     "s": "jav.guru",
                     "st": streams,
-                    "d": (row.get("date_added") or "").strip(),
+                    "d": record_date(row, "date_added"),
                 })
-                guru_count += 1
-                if guru_count >= 1000:
-                    break
 
     # 3. MissAV items (direct video stream entries)
-    missav_count = 0
-    for it in missav_data:
+    for it in sorted(missav_data, key=lambda item: item.get("date_added") or "", reverse=True)[:800]:
         code = (it.get("code") or "").strip().upper()
         if not code:
             continue
@@ -87,16 +90,13 @@ def build_catalogue():
             "st": it.get("entries", [])[:2],
             "d": (it.get("date_added") or "").strip(),
         })
-        missav_count += 1
-        if missav_count >= 800:
-            break
 
     # 4. OneJAV items
     onejav_path = os.path.join(RESULTS_DIR, "onejav.csv")
-    onejav_count = 0
     if os.path.isfile(onejav_path):
         with open(onejav_path, newline="", encoding="utf-8") as f:
-            for row in csv.DictReader(f):
+            rows = sorted(csv.DictReader(f), key=lambda row: row.get("date", ""), reverse=True)
+            for row in rows[:600]:
                 url = (row.get("page_url") or "").strip()
                 if not url or url in seen_urls:
                     continue
@@ -114,16 +114,13 @@ def build_catalogue():
                     "st": missav_lookup.get(code, []),
                     "d": (row.get("date") or "").strip(),
                 })
-                onejav_count += 1
-                if onejav_count >= 600:
-                    break
 
     # 5. JavCT items
     javct_path = os.path.join(RESULTS_DIR, "javct.csv")
-    javct_count = 0
     if os.path.isfile(javct_path):
         with open(javct_path, newline="", encoding="utf-8") as f:
-            for row in csv.DictReader(f):
+            rows = sorted(csv.DictReader(f), key=lambda row: row.get("date_scraped", ""), reverse=True)
+            for row in rows[:400]:
                 url = (row.get("page_url") or "").strip()
                 if not url or url in seen_urls:
                     continue
@@ -139,9 +136,7 @@ def build_catalogue():
                     "st": missav_lookup.get(code, []),
                     "d": (row.get("date_scraped") or "").strip(),
                 })
-                javct_count += 1
-                if javct_count >= 400:
-                    break
+    items.sort(key=lambda item: item.get("d") or "", reverse=True)
 
     envelope = {
         "schemaVersion": 1,
