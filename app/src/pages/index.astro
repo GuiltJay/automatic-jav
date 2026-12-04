@@ -3,290 +3,312 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const fallbackStats = {
-  sources: { 'JAV.guru': 28003, MissAV: 79794, OneJAV: 4708, JavCT: 941, Models: 30 },
-  total_codes: 36654,
-};
+const sources = [
+  { id: 'jav.guru', title: 'JAV.guru', label: '01 / MASTER CATALOGUE', tone: 'cyan' },
+  { id: 'missav', title: 'MissAV', label: '02 / STREAM INDEX', tone: 'green' },
+  { id: 'onejav', title: 'OneJAV', label: '03 / TORRENT INDEX', tone: 'amber' },
+  { id: 'javct', title: 'JavCT', label: '04 / RELEASE INDEX', tone: 'rose' },
+];
+const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+let allItems: any[] = [];
+let homepageMetadata: Record<string, any> = {};
 
-let stats = fallbackStats;
 try {
-  const statsPath = path.resolve('public/stats.json');
-  if (fs.existsSync(statsPath)) stats = { ...fallbackStats, ...JSON.parse(fs.readFileSync(statsPath, 'utf-8')) };
+  const catalogue = JSON.parse(fs.readFileSync(path.resolve('public/catalogue.json'), 'utf-8'));
+  allItems = Array.isArray(catalogue) ? catalogue : catalogue.items || [];
 } catch {
-  // Keep the overview usable when the generated stats file is missing.
+  // The home page stays useful when the catalogue has not been built yet.
+}
+try {
+  homepageMetadata = JSON.parse(fs.readFileSync(path.resolve('public/homepage_metadata.json'), 'utf-8'));
+} catch {
+  // Metadata enrichment is best-effort; retain catalogue-provided fields.
 }
 
-const sources = [
-  { key: 'JAV.guru', title: 'JAV.guru', detail: 'Master catalogue', query: 'jav.guru', tone: 'cyan' },
-  { key: 'MissAV', title: 'MissAV', detail: 'HLS stream index', query: 'missav', tone: 'green' },
-  { key: 'OneJAV', title: 'OneJAV', detail: 'Torrent index', query: 'onejav', tone: 'amber' },
-  { key: 'JavCT', title: 'JavCT', detail: 'Release index', query: 'javct', tone: 'red' },
-];
-const totalItems = Object.values(stats.sources).reduce((sum, count) => sum + Number(count || 0), 0);
-const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+function safeExternalUrl(value: unknown) {
+  if (typeof value !== 'string') return '';
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+const feeds = sources.map((source) => ({
+  ...source,
+  items: allItems
+    .filter((item) => item.s === source.id && safeExternalUrl(item.u))
+    .sort((a, b) => (b.d || '').localeCompare(a.d || ''))
+    .slice(0, 6)
+    .map((item) => {
+      const code = item.c || '';
+      const metadata = homepageMetadata[code.replace(/[^a-z0-9]/gi, '').toUpperCase()] || {};
+      return {
+        code,
+        title: metadata.title || item.t || code || 'Untitled record',
+        pageUrl: safeExternalUrl(item.u),
+        imageUrl: safeExternalUrl(metadata.image) || safeExternalUrl(item.i),
+        date: item.d || '',
+        releaseDate: metadata.releaseDate || '',
+        cast: metadata.cast || '',
+        metadataSource: metadata.source || '',
+        streams: Array.isArray(item.st) ? item.st.length : 0,
+        torrent: Boolean(item.tor),
+        size: item.sz || '',
+      };
+    }),
+}));
 ---
 
-<BaseLayout currentPage="overview" activeSource="Overview" itemCount={`${totalItems.toLocaleString()} records`}>
-  <div class="overview">
-    <section class="hero" aria-labelledby="page-title">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="live-dot" aria-hidden="true"></span> INDEPENDENT MEDIA INDEX <span class="eyebrow-divider">/</span> MULTI-SOURCE</p>
-        <h1 id="page-title">One index.<br /><span>Four archives.</span></h1>
-        <p class="hero-description">Search across a growing catalogue of releases, stream links, and source records.</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href={`${base}browse.html`}>Explore the catalogue <span aria-hidden="true">↗</span></a>
-          <a class="button button-secondary" href={`${base}sitemap.html`}>Browse data exports</a>
-        </div>
+<BaseLayout
+  title="Latest Posts Across All Sources · JAV.guru"
+  description="Recent indexed posts from JAV.guru, MissAV, OneJAV, and JavCT."
+  currentPage="home"
+  activeSource="Recent Posts"
+  itemCount={`${feeds.reduce((sum, feed) => sum + feed.items.length, 0)} recent posts`}
+>
+  <div class="home-feed">
+    <header class="feed-heading">
+      <div>
+        <p class="eyebrow"><span class="signal" aria-hidden="true"></span> DAILY INGEST <span class="separator">/</span> FOUR SOURCES</p>
+        <h1>Latest <span>posts.</span></h1>
+        <p class="intro">Freshly indexed records, gathered into one rolling front page.</p>
       </div>
-      <div class="total-panel" aria-label={`${totalItems.toLocaleString()} indexed records`}>
-        <span class="total-label">TOTAL INDEXED</span>
-        <strong>{totalItems.toLocaleString()}</strong>
-        <span class="total-caption">records across all sources</span>
-        <div class="total-rule"><span></span></div>
-        <span class="total-foot">UPDATED DAILY <span>·</span> STATIC ARCHIVE</span>
-      </div>
-    </section>
+      <a class="stats-link" href={`${base}stats.html`}>
+        <span class="stats-link-label">SEPARATE VIEW</span>
+        <span>Open statistics <span aria-hidden="true">↗</span></span>
+      </a>
+    </header>
 
-    <section class="section-block" aria-labelledby="sources-heading">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">01 <span class="eyebrow-divider">/</span> COLLECTIONS</p>
-          <h2 id="sources-heading">Choose a source</h2>
-        </div>
-        <a class="text-link" href={`${base}browse.html`}>View all records <span aria-hidden="true">→</span></a>
-      </div>
-      <div class="source-grid">
-        {sources.map((source, index) => (
-          <a class={`source-card ${source.tone}`} href={`${base}browse.html?source=${source.query}`}>
-            <div class="source-topline">
-              <span class="source-number">0{index + 1}</span>
-              <span class="source-arrow" aria-hidden="true">↗</span>
-            </div>
-            <div>
-              <p class="source-count">{(stats.sources[source.key] || 0).toLocaleString()}</p>
-              <h3>{source.title}</h3>
-              <p class="source-detail">{source.detail}</p>
-            </div>
+    <nav class="source-jump" aria-label="Jump to source">
+      {feeds.map((feed) => (
+        <a class={`jump-link ${feed.tone}`} href={`#feed-${feed.id.replace('.', '-')}`}>
+          <span aria-hidden="true"></span>{feed.title}<span class="jump-count">{feed.items.length}</span>
+        </a>
+      ))}
+    </nav>
+
+    {feeds.map((feed) => (
+      <section class={`source-feed ${feed.tone}`} id={`feed-${feed.id.replace('.', '-')}`} aria-labelledby={`heading-${feed.id.replace('.', '-')}`}>
+        <div class="source-heading">
+          <div class="source-heading-name">
+            <p class="eyebrow">{feed.label}</p>
+            <h2 id={`heading-${feed.id.replace('.', '-')}`}>{feed.title}</h2>
+          </div>
+          <a class="archive-link" href={`${base}browse.html?source=${feed.id}`}>
+            All {feed.title} records <span aria-hidden="true">→</span>
           </a>
-        ))}
-      </div>
-    </section>
+        </div>
 
-    <section class="lower-grid" aria-label="Index details">
-      <a class="codes-panel" href={`${base}codes.html`}>
-        <div>
-          <p class="eyebrow">02 <span class="eyebrow-divider">/</span> ACCESSION INDEX</p>
-          <h2>Find it by code.</h2>
-          <p>Jump directly to a release using its catalogue code.</p>
-        </div>
-        <div class="code-stat">
-          <strong>{(stats.total_codes || 0).toLocaleString()}</strong>
-          <span>UNIQUE CODES <span aria-hidden="true">↗</span></span>
-        </div>
-      </a>
-      <a class="models-panel" href={`${base}models.html`}>
-        <span class="models-mark" aria-hidden="true">M</span>
-        <div>
-          <p class="eyebrow">PEOPLE INDEX</p>
-          <h2>Models &amp; profiles</h2>
-          <p>{(stats.sources.Models || 0).toLocaleString()} profiles in the directory <span aria-hidden="true">↗</span></p>
-        </div>
-      </a>
-    </section>
-
-    <p class="disclaimer">A metadata index for research and discovery. Availability and external source links may change.</p>
+        {feed.items.length ? (
+          <div class="post-grid">
+            {feed.items.map((item) => (
+              <article class={`post-card ${feed.tone}`} data-source={feed.id} data-date={item.date}>
+                <a class="post-image" href={item.pageUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.code || item.title} at source`}>
+                  {item.imageUrl ? (
+                    <img src={feed.id === 'missav' ? item.imageUrl : `https://imgproxy.mrspidyxd.workers.dev/?url=${encodeURIComponent(item.imageUrl)}`} alt="" loading="lazy" decoding="async" />
+                  ) : (
+                    <span class="no-image">NO COVER</span>
+                  )}
+                  <span class="source-stamp">{feed.title}</span>
+                  <span class="image-arrow" aria-hidden="true">↗</span>
+                </a>
+                <div class="post-body">
+                  <div class="post-meta">
+                    <span class="post-code">{item.code || 'UNCODED'}</span>
+                    <time datetime={item.date || undefined}>{item.date || 'DATE UNAVAILABLE'}</time>
+                  </div>
+                  <h3>{item.title}</h3>
+                  {item.cast && <p class="post-cast">{item.cast}</p>}
+                  <div class="post-foot">
+                    <span>{item.releaseDate ? `Release ${item.releaseDate}` : item.metadataSource ? `Details · ${item.metadataSource}` : item.streams ? `${item.streams} stream${item.streams === 1 ? '' : 's'}` : item.torrent ? `Torrent${item.size ? ` · ${item.size}` : ''}` : 'Indexed post'}</span>
+                    <a href={item.pageUrl} target="_blank" rel="noopener noreferrer">Open source ↗</a>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p class="empty-feed">No records from this source are in the current catalogue snapshot.</p>
+        )}
+      </section>
+    ))}
   </div>
 </BaseLayout>
 
 <style>
-  .overview {
-    --ink: #f5f2e9;
-    --muted: #9da8a7;
-    --line: #33403f;
-    --panel: #151e1c;
-    --accent: #c8ef75;
-    color: var(--ink);
+  .home-feed {
+    --feed-ink: #f5f2e9;
+    --feed-muted: #9da8a7;
+    --feed-line: #33403f;
+    --feed-panel: #151e1c;
+    --feed-accent: #c8ef75;
+    color: var(--feed-ink);
     font-family: 'IBM Plex Mono', monospace;
   }
-  .hero {
-    min-height: 340px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(250px, 0.62fr);
-    align-items: center;
-    gap: 48px;
-    padding: clamp(28px, 5vw, 64px);
-    background: linear-gradient(112deg, #1a2622 0%, #131b1a 56%, #18201d 100%);
-    border: 1px solid var(--line);
-    position: relative;
-    overflow: hidden;
+  .feed-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 18px 0 28px;
+    border-bottom: 1px solid var(--feed-line);
   }
-  .hero::after {
-    content: '';
-    position: absolute;
-    width: 430px;
-    height: 430px;
-    right: 12%;
-    top: -245px;
-    border: 1px solid #c8ef751c;
-    border-radius: 50%;
-    box-shadow: 0 0 0 38px #c8ef7508, 0 0 0 78px #c8ef7505;
-    pointer-events: none;
-  }
-  .hero-copy, .total-panel { position: relative; z-index: 1; }
   .eyebrow {
     margin: 0;
-    color: var(--accent);
-    font-size: 10px;
+    color: var(--feed-accent);
+    font-size: 9px;
     font-weight: 600;
     letter-spacing: .13em;
   }
-  .eyebrow-divider { color: #64736c; padding: 0 5px; }
-  .live-dot {
+  .signal, .jump-link > span:first-child {
     display: inline-block;
     width: 7px;
     height: 7px;
     margin-right: 7px;
-    background: var(--accent);
     border-radius: 50%;
-    box-shadow: 0 0 12px #c8ef7580;
+    background: var(--feed-accent);
   }
-  .hero h1 {
-    margin: 23px 0 14px;
+  .separator { color: var(--feed-muted); padding: 0 5px; }
+  .feed-heading h1 {
+    margin: 15px 0 8px;
     font-family: 'Space Grotesk', sans-serif;
-    font-size: clamp(42px, 6vw, 76px);
-    line-height: .98;
-    letter-spacing: -.065em;
-    font-weight: 600;
+    font-size: clamp(46px, 7vw, 82px);
+    line-height: .96;
+    letter-spacing: -.07em;
   }
-  .hero h1 span { color: var(--accent); }
-  .hero-description {
-    max-width: 430px;
-    margin: 0;
-    color: #bbc4bf;
-    font-size: 13px;
-    line-height: 1.8;
-  }
-  .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 27px; }
-  .button {
-    min-height: 42px;
-    display: inline-flex;
-    align-items: center;
-    gap: 18px;
-    padding: 0 15px;
-    font-size: 11px;
-    font-weight: 600;
-    text-decoration: none;
-    transition: transform .18s ease, background .18s ease;
-  }
-  .button:hover { transform: translateY(-2px); }
-  .button-primary { background: var(--accent); color: #121811; }
-  .button-primary:hover { background: #d7f69a; }
-  .button-secondary { color: var(--ink); border: 1px solid #52605a; }
-  .button-secondary:hover { background: #ffffff0a; }
-  .total-panel {
-    justify-self: end;
-    width: min(100%, 300px);
-    padding: 23px 0 0 24px;
-    border-left: 1px solid #68766d;
-  }
-  .total-label, .total-caption, .total-foot { display: block; color: var(--muted); font-size: 9px; letter-spacing: .1em; }
-  .total-panel strong {
-    display: block;
-    margin: 12px 0 1px;
-    color: var(--ink);
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: clamp(42px, 5vw, 64px);
-    font-weight: 500;
-    letter-spacing: -.065em;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-  }
-  .total-caption { letter-spacing: 0; font-size: 11px; }
-  .total-rule { height: 2px; margin: 25px 0 12px; background: #35413c; }
-  .total-rule span { display: block; width: 68%; height: 100%; background: var(--accent); }
-  .total-foot { font-size: 8px; }
-  .total-foot span { color: var(--accent); padding: 0 4px; }
-  .section-block { margin-top: 48px; }
-  .section-heading { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-bottom: 16px; }
-  .section-heading h2, .codes-panel h2, .models-panel h2 {
-    margin: 7px 0 0;
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 22px;
-    letter-spacing: -.04em;
-  }
-  .text-link { color: var(--muted); font-size: 10px; text-decoration: none; }
-  .text-link:hover { color: var(--accent); }
-  .source-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  .source-card {
-    min-height: 184px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 17px;
-    color: var(--ink);
-    background: var(--panel);
-    border: 1px solid var(--line);
-    text-decoration: none;
-    transition: transform .18s ease, border-color .18s ease, background .18s ease;
-  }
-  .source-card:hover { transform: translateY(-3px); background: #1b2723; }
-  .source-topline { display: flex; justify-content: space-between; align-items: center; }
-  .source-number { color: var(--muted); font-size: 9px; }
-  .source-arrow { color: var(--muted); font-size: 16px; transition: transform .18s ease; }
-  .source-card:hover .source-arrow { transform: translate(2px, -2px); }
-  .source-count { margin: 0 0 9px; font-size: 10px; color: var(--accent); font-variant-numeric: tabular-nums; }
-  .source-card h3 { margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 19px; letter-spacing: -.04em; }
-  .source-detail { margin: 5px 0 0; color: var(--muted); font-size: 10px; }
-  .source-card.green .source-count { color: #8cdbb1; }
-  .source-card.amber .source-count { color: #efbd68; }
-  .source-card.red .source-count { color: #ed9688; }
-  .source-card.cyan:hover { border-color: #b7df68; }
-  .source-card.green:hover { border-color: #8cdbb1; }
-  .source-card.amber:hover { border-color: #efbd68; }
-  .source-card.red:hover { border-color: #ed9688; }
-  .lower-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px; margin-top: 12px; }
-  .codes-panel, .models-panel {
-    min-height: 150px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-    padding: 22px;
-    color: var(--ink);
-    background: var(--panel);
-    border: 1px solid var(--line);
+  .feed-heading h1 span { color: var(--feed-accent); }
+  .intro { margin: 0; color: var(--feed-muted); font-size: 11px; }
+  .stats-link {
+    display: grid;
+    gap: 8px;
+    min-width: 180px;
+    margin-bottom: 3px;
+    padding: 13px 15px;
+    border: 1px solid var(--feed-line);
+    color: var(--feed-ink);
+    font-size: 10px;
     text-decoration: none;
     transition: border-color .18s ease, background .18s ease;
   }
-  .codes-panel:hover, .models-panel:hover { border-color: #75836f; background: #1b2723; }
-  .codes-panel h2, .models-panel h2 { font-size: 20px; }
-  .codes-panel > div > p:last-child, .models-panel > div > p:last-child { margin: 6px 0 0; color: var(--muted); font-size: 10px; }
-  .code-stat { flex: 0 0 auto; text-align: right; }
-  .code-stat strong { display: block; font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 500; letter-spacing: -.05em; }
-  .code-stat span { color: var(--accent); font-size: 8px; letter-spacing: .08em; }
-  .models-panel { justify-content: flex-start; }
-  .models-mark { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; color: var(--accent); border: 1px solid #52634a; font-family: 'Space Grotesk', sans-serif; font-size: 20px; }
-  .models-panel > div > p:last-child span { color: var(--accent); }
-  .disclaimer { margin: 22px 0 4px; color: #71807a; font-size: 9px; }
-  @media (max-width: 800px) {
-    .hero { grid-template-columns: 1fr; gap: 32px; }
-    .total-panel { justify-self: start; width: 100%; padding-top: 0; border-left: 0; }
-    .total-panel strong { font-size: 48px; }
-    .source-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats-link:hover { border-color: var(--feed-accent); background: #c8ef7508; }
+  .stats-link-label { color: var(--feed-muted); font-size: 8px; letter-spacing: .1em; }
+  .stats-link > span:last-child span { color: var(--feed-accent); }
+  .source-jump {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 15px 0 4px;
+    scrollbar-width: thin;
   }
-  @media (max-width: 540px) {
-    .hero { padding: 26px 20px; }
-    .hero h1 { font-size: 48px; }
-    .section-heading { align-items: start; }
-    .section-heading h2 { font-size: 19px; }
-    .text-link { padding-top: 16px; white-space: nowrap; }
-    .source-card { min-height: 164px; padding: 14px; }
-    .lower-grid { grid-template-columns: 1fr; }
-    .codes-panel, .models-panel { min-height: 130px; padding: 18px; }
-    .code-stat strong { font-size: 24px; }
+  .jump-link {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    padding: 8px 10px;
+    border: 1px solid var(--feed-line);
+    color: var(--feed-ink);
+    font-size: 9px;
+    text-decoration: none;
+    transition: border-color .18s ease;
+  }
+  .jump-link:hover { border-color: var(--feed-accent); }
+  .jump-link > span:first-child { width: 6px; height: 6px; }
+  .jump-link.green > span:first-child { background: #8cdbb1; }
+  .jump-link.amber > span:first-child { background: #efbd68; }
+  .jump-link.rose > span:first-child { background: #ed9688; }
+  .jump-count { margin-left: 9px; color: var(--feed-muted); font-variant-numeric: tabular-nums; }
+  .source-feed { padding-top: 37px; scroll-margin-top: 120px; }
+  .source-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 13px;
+  }
+  .source-heading h2 {
+    margin: 5px 0 0;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 25px;
+    letter-spacing: -.04em;
+  }
+  .archive-link { color: var(--feed-muted); font-size: 9px; text-decoration: none; }
+  .archive-link:hover { color: var(--feed-accent); }
+  .post-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .post-card { min-width: 0; background: var(--feed-panel); border: 1px solid var(--feed-line); }
+  .post-image {
+    position: relative;
+    display: block;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #202a27;
+    color: var(--feed-muted);
+    text-decoration: none;
+  }
+  .post-image img { width: 100%; height: 100%; display: block; object-fit: cover; transition: transform .3s ease, opacity .3s ease; }
+  .post-image:hover img { transform: scale(1.035); opacity: .8; }
+  .no-image { display: grid; width: 100%; height: 100%; place-items: center; font-size: 9px; letter-spacing: .12em; }
+  .source-stamp {
+    position: absolute;
+    left: 9px;
+    top: 9px;
+    padding: 5px 7px;
+    background: #101614d9;
+    color: var(--feed-ink);
+    font-size: 8px;
+    letter-spacing: .04em;
+  }
+  .image-arrow {
+    position: absolute;
+    right: 9px;
+    bottom: 8px;
+    color: var(--feed-ink);
+    font-size: 14px;
+    opacity: 0;
+    transition: opacity .18s ease;
+  }
+  .post-image:hover .image-arrow { opacity: 1; }
+  .post-body { padding: 11px 12px 12px; }
+  .post-meta { display: flex; justify-content: space-between; gap: 8px; color: var(--feed-muted); font-size: 8px; }
+  .post-code { color: var(--feed-accent); font-weight: 600; letter-spacing: .05em; }
+  .post-meta time { text-align: right; }
+  .post-card h3 {
+    display: -webkit-box;
+    min-height: 36px;
+    margin: 9px 0 11px;
+    overflow: hidden;
+    color: var(--feed-ink);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.3;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .post-cast { margin: -5px 0 10px; overflow: hidden; color: var(--feed-muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+  .post-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 9px; border-top: 1px solid var(--feed-line); color: var(--feed-muted); font-size: 8px; }
+  .post-foot a { color: var(--feed-ink); text-decoration: none; white-space: nowrap; }
+  .post-foot a:hover { color: var(--feed-accent); }
+  .source-feed.green .eyebrow, .source-feed.green .post-code { color: #8cdbb1; }
+  .source-feed.amber .eyebrow, .source-feed.amber .post-code { color: #efbd68; }
+  .source-feed.rose .eyebrow, .source-feed.rose .post-code { color: #ed9688; }
+  .source-feed.green .post-card { border-top-color: #8cdbb1; }
+  .source-feed.amber .post-card { border-top-color: #efbd68; }
+  .source-feed.rose .post-card { border-top-color: #ed9688; }
+  .empty-feed { padding: 24px; border: 1px dashed var(--feed-line); color: var(--feed-muted); font-size: 10px; }
+  @media (max-width: 800px) { .post-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 560px) {
+    .feed-heading { align-items: start; flex-direction: column; }
+    .stats-link { width: 100%; }
+    .source-heading h2 { font-size: 21px; }
+    .archive-link { white-space: nowrap; }
+    .post-grid { gap: 8px; }
+    .post-body { padding: 9px; }
+    .post-card h3 { font-size: 12px; }
+    .post-foot { font-size: 7px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .button, .source-card, .source-arrow, .codes-panel, .models-panel { transition: none; }
-    .button:hover, .source-card:hover { transform: none; }
+    .stats-link, .jump-link, .post-image img, .image-arrow { transition: none; }
   }
 </style>

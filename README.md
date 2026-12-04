@@ -148,18 +148,15 @@ combined.csv ──► build_codes.py       missav.py reads:
 
 ## Pages Overview
 
-### `index.html` — Landing Page
-Static navigation page with links to all sections.
+### `index.html` — Home
+- Recent records from JAV.guru, MissAV, OneJAV, and JavCT
+- Six latest available entries per source from the compact catalogue feed
+- Best-effort cover/title enrichment from JAVLibrary, then JAVDB, then JAVDatabase
+- Source dates where available, cast metadata, stream/torrent indicators, and source links
+- Direct links to the full catalogue and the separate statistics page
 
-### `home.html` — Home
-- Thumbnail grid with pagination (20/page)
-- Inline HLS video player with quality pills (1080p / 720p / 480p / playlist)
-- Preview pill for MP4 previews
-- Stream count badge per card
-- Date added badge
-- Source page link
-- Client-side search by URL or code
-- Sticky mini player with time sync
+### `stats.html` — Statistics
+Source totals, accession timeline, and pipeline details. The legacy `home.html` route redirects to the new home page.
 
 ### `missav.html` — MissAV Browser
 - Virtual scroll for 16,000+ video cards

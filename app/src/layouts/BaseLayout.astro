@@ -4,7 +4,7 @@ import '../styles/global.css';
 interface Props {
   title?: string;
   description?: string;
-  currentPage?: 'overview' | 'browse' | 'codes' | 'models' | 'stats' | 'sitemap';
+  currentPage?: 'home' | 'browse' | 'codes' | 'models' | 'stats' | 'sitemap';
   activeSource?: string;
   itemCount?: number | string;
   lastUpdated?: string;
@@ -13,7 +13,7 @@ interface Props {
 const {
   title = "JAV.guru Archive · Media Intelligence & Index",
   description = "Archival catalogue and cross-referenced media index for JAV.guru, MissAV, OneJAV, and JavCT records.",
-  currentPage = "overview",
+  currentPage = "home",
   activeSource = "All Repositories",
   itemCount = "75,000+",
   lastUpdated = new Date().toISOString().split('T')[0]
@@ -22,7 +22,7 @@ const {
 const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
 
 const navLinks = [
-  { href: `${base}`, label: "Overview", id: "overview" },
+  { href: `${base}`, label: "Home", id: "home" },
   { href: `${base}browse.html`, label: "Browse", id: "browse" },
   { href: `${base}codes.html`, label: "Codes", id: "codes" },
   { href: `${base}models.html`, label: "Models", id: "models" },
@@ -67,7 +67,7 @@ const navLinks = [
       </div>
 
       <!-- Navigation Tabs -->
-      <nav class="order-3 md:order-none flex w-full md:w-auto items-center gap-1 overflow-x-auto pb-2 md:pb-0 font-mono text-xs">
+      <nav aria-label="Main navigation" class="order-3 md:order-none flex w-full md:w-auto items-center gap-1 overflow-x-auto pb-2 md:pb-0 font-mono text-xs">
         {navLinks.map((item) => (
           <a
             href={item.href}
@@ -168,7 +168,7 @@ const navLinks = [
     <div id="cmd-results" class="max-h-80 overflow-y-auto p-2 font-mono text-xs flex flex-col gap-1">
       <div class="text-[10px] text-[var(--text-muted)] px-2 py-1 uppercase tracking-wider">Direct Navigation</div>
       <a href={`${base}`} class="cmd-item flex items-center justify-between px-3 py-2 rounded hover:bg-[var(--bg-panel-hover)] text-inherit no-underline">
-        <span>Overview & Freshness Dashboard</span>
+        <span>Home & Recent Posts</span>
         <span class="text-[var(--text-dim)]">/</span>
       </a>
       <a href={`${base}browse.html`} class="cmd-item flex items-center justify-between px-3 py-2 rounded hover:bg-[var(--bg-panel-hover)] text-inherit no-underline">

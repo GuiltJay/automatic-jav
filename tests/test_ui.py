@@ -59,12 +59,23 @@ def test_overview_page_desktop(server_url, browser_instance):
 
     # Verify title & brand
     assert "JAV.guru" in page.title()
-    assert page.locator("header").is_visible()
+    assert page.get_by_role("banner").is_visible()
 
-    # Verify live archive totals and source navigation
-    assert page.locator(".source-card").count() == 4
-    assert page.locator(".total-panel strong").text_content().strip() == "113,476"
-    assert page.locator(".source-count").all_text_contents() == ["28,003", "79,794", "4,708", "941"]
+    # Home is a recent-post feed with entries from every source.
+    assert page.get_by_role("heading", name="Latest posts.").is_visible()
+    assert page.locator(".source-feed").count() == 4
+    assert page.locator(".post-card").count() == 24
+    for source in ["jav.guru", "missav", "onejav", "javct"]:
+        cards = page.locator(f'.post-card[data-source="{source}"]')
+        assert cards.count() == 6
+        dates = cards.evaluate_all("(cards) => cards.map(card => card.dataset.date)")
+        assert dates == sorted(dates, reverse=True)
+    missav_image = page.locator('.post-card[data-source="missav"] img').first.get_attribute("src")
+    assert missav_image.startswith("https://")
+    assert "imgproxy.mrspidyxd.workers.dev" not in missav_image
+
+    # Statistics stay on their own route.
+    assert page.locator('a[href$="stats.html"]').count() >= 1
 
     # Verify Command Palette keyboard shortcut
     page.keyboard.press("Meta+K")
@@ -203,7 +214,7 @@ def test_mobile_responsiveness_and_overflow(server_url, browser_instance):
     page.goto(f"{server_url}/index.html")
     page.wait_for_load_state("networkidle")
 
-    assert page.get_by_role("navigation").is_visible()
+    assert page.get_by_role("navigation", name="Main navigation").is_visible()
     scroll_width = page.evaluate("() => document.documentElement.scrollWidth")
     client_width = page.evaluate("() => document.documentElement.clientWidth")
     assert scroll_width <= client_width + 1, f"Horizontal overflow: {scroll_width} > {client_width}"
