@@ -3,312 +3,218 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const sources = [
-  { id: 'jav.guru', title: 'JAV.guru', label: '01 / MASTER CATALOGUE', tone: 'cyan' },
-  { id: 'missav', title: 'MissAV', label: '02 / STREAM INDEX', tone: 'green' },
-  { id: 'onejav', title: 'OneJAV', label: '03 / TORRENT INDEX', tone: 'amber' },
-  { id: 'javct', title: 'JavCT', label: '04 / RELEASE INDEX', tone: 'rose' },
-];
-const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
-let allItems: any[] = [];
-let homepageMetadata: Record<string, any> = {};
+// Load stats during static site generation
+let stats = {
+  sources: { "JAV.guru": 28003, "MissAV": 30443, "OneJAV": 4708, "JavCT": 941, "Models": 1525 },
+  timeline: {},
+  total_codes: 36654
+};
 
 try {
-  const catalogue = JSON.parse(fs.readFileSync(path.resolve('public/catalogue.json'), 'utf-8'));
-  allItems = Array.isArray(catalogue) ? catalogue : catalogue.items || [];
-} catch {
-  // The home page stays useful when the catalogue has not been built yet.
-}
-try {
-  homepageMetadata = JSON.parse(fs.readFileSync(path.resolve('public/homepage_metadata.json'), 'utf-8'));
-} catch {
-  // Metadata enrichment is best-effort; retain catalogue-provided fields.
-}
-
-function safeExternalUrl(value: unknown) {
-  if (typeof value !== 'string') return '';
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' ? url.href : '';
-  } catch {
-    return '';
+  const statsPath = path.resolve('public/stats.json');
+  if (fs.existsSync(statsPath)) {
+    stats = JSON.parse(fs.readFileSync(statsPath, 'utf-8'));
   }
+} catch (e) {
+  // fallback values
 }
 
-const feeds = sources.map((source) => ({
-  ...source,
-  items: allItems
-    .filter((item) => item.s === source.id && safeExternalUrl(item.u))
-    .sort((a, b) => (b.d || '').localeCompare(a.d || ''))
-    .slice(0, 6)
-    .map((item) => {
-      const code = item.c || '';
-      const metadata = homepageMetadata[code.replace(/[^a-z0-9]/gi, '').toUpperCase()] || {};
-      return {
-        code,
-        title: metadata.title || item.t || code || 'Untitled record',
-        pageUrl: safeExternalUrl(item.u),
-        imageUrl: safeExternalUrl(metadata.image) || safeExternalUrl(item.i),
-        date: item.d || '',
-        releaseDate: metadata.releaseDate || '',
-        cast: metadata.cast || '',
-        metadataSource: metadata.source || '',
-        streams: Array.isArray(item.st) ? item.st.length : 0,
-        torrent: Boolean(item.tor),
-        size: item.sz || '',
-      };
-    }),
-}));
+const totalItems = Object.values(stats.sources).reduce((a, b) => a + b, 0);
+const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
 ---
 
-<BaseLayout
-  title="Latest Posts Across All Sources · JAV.guru"
-  description="Recent indexed posts from JAV.guru, MissAV, OneJAV, and JavCT."
-  currentPage="home"
-  activeSource="Recent Posts"
-  itemCount={`${feeds.reduce((sum, feed) => sum + feed.items.length, 0)} recent posts`}
->
-  <div class="home-feed">
-    <header class="feed-heading">
+<BaseLayout currentPage="overview" activeSource="Overview & Signals" itemCount={`${totalItems.toLocaleString()} total`}>
+  <div class="space-y-8">
+
+    <!-- Hero / Archive Overview Title -->
+    <div class="border-b border-[var(--border-rule)] pb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
       <div>
-        <p class="eyebrow"><span class="signal" aria-hidden="true"></span> DAILY INGEST <span class="separator">/</span> FOUR SOURCES</p>
-        <h1>Latest <span>posts.</span></h1>
-        <p class="intro">Freshly indexed records, gathered into one rolling front page.</p>
-      </div>
-      <a class="stats-link" href={`${base}stats.html`}>
-        <span class="stats-link-label">SEPARATE VIEW</span>
-        <span>Open statistics <span aria-hidden="true">↗</span></span>
-      </a>
-    </header>
-
-    <nav class="source-jump" aria-label="Jump to source">
-      {feeds.map((feed) => (
-        <a class={`jump-link ${feed.tone}`} href={`#feed-${feed.id.replace('.', '-')}`}>
-          <span aria-hidden="true"></span>{feed.title}<span class="jump-count">{feed.items.length}</span>
-        </a>
-      ))}
-    </nav>
-
-    {feeds.map((feed) => (
-      <section class={`source-feed ${feed.tone}`} id={`feed-${feed.id.replace('.', '-')}`} aria-labelledby={`heading-${feed.id.replace('.', '-')}`}>
-        <div class="source-heading">
-          <div class="source-heading-name">
-            <p class="eyebrow">{feed.label}</p>
-            <h2 id={`heading-${feed.id.replace('.', '-')}`}>{feed.title}</h2>
-          </div>
-          <a class="archive-link" href={`${base}browse.html?source=${feed.id}`}>
-            All {feed.title} records <span aria-hidden="true">→</span>
-          </a>
+        <div class="flex items-center gap-2 text-xs font-mono text-[var(--accent-cyan)] mb-2">
+          <span class="w-1.5 h-1.5 rounded-full bg-[var(--accent-cyan)]"></span>
+          CATALOGUE DISPATCH · MULTI-SOURCE INGESTION
         </div>
+        <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-bright)]">
+          Repository Overview & Telemetry
+        </h1>
+        <p class="text-sm text-[var(--text-dim)] font-mono mt-1 max-w-2xl">
+          Consolidated metadata registry cross-referencing JAV.guru accessions, MissAV HLS playlists, OneJAV torrents, and JavCT releases.
+        </p>
+      </div>
 
-        {feed.items.length ? (
-          <div class="post-grid">
-            {feed.items.map((item) => (
-              <article class={`post-card ${feed.tone}`} data-source={feed.id} data-date={item.date}>
-                <a class="post-image" href={item.pageUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.code || item.title} at source`}>
-                  {item.imageUrl ? (
-                    <img src={feed.id === 'missav' ? item.imageUrl : `https://imgproxy.mrspidyxd.workers.dev/?url=${encodeURIComponent(item.imageUrl)}`} alt="" loading="lazy" decoding="async" />
-                  ) : (
-                    <span class="no-image">NO COVER</span>
-                  )}
-                  <span class="source-stamp">{feed.title}</span>
-                  <span class="image-arrow" aria-hidden="true">↗</span>
-                </a>
-                <div class="post-body">
-                  <div class="post-meta">
-                    <span class="post-code">{item.code || 'UNCODED'}</span>
-                    <time datetime={item.date || undefined}>{item.date || 'DATE UNAVAILABLE'}</time>
-                  </div>
-                  <h3>{item.title}</h3>
-                  {item.cast && <p class="post-cast">{item.cast}</p>}
-                  <div class="post-foot">
-                    <span>{item.releaseDate ? `Release ${item.releaseDate}` : item.metadataSource ? `Details · ${item.metadataSource}` : item.streams ? `${item.streams} stream${item.streams === 1 ? '' : 's'}` : item.torrent ? `Torrent${item.size ? ` · ${item.size}` : ''}` : 'Indexed post'}</span>
-                    <a href={item.pageUrl} target="_blank" rel="noopener noreferrer">Open source ↗</a>
-                  </div>
-                </div>
-              </article>
-            ))}
+      <!-- Quick Action Buttons -->
+      <div class="flex items-center gap-2 font-mono text-xs">
+        <a href={`${base}browse.html`} class="px-3.5 py-2 bg-[var(--accent-cyan)] hover:bg-[var(--accent-cyan-hover)] text-black font-semibold rounded no-underline transition-colors flex items-center gap-1.5">
+          <span>Open Catalogue</span>
+          <span>→</span>
+        </a>
+        <a href={`${base}sitemap.html`} class="px-3 py-2 bg-[var(--bg-panel)] hover:bg-[var(--bg-panel-hover)] border border-[var(--border-rule)] text-[var(--text-bright)] rounded no-underline transition-colors">
+          Raw Data Exports
+        </a>
+      </div>
+    </div>
+
+    <!-- Repository KPIs / Telemetry Cards -->
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 font-mono">
+      <div class="bg-[var(--bg-panel)] border border-[var(--border-rule)] p-4 rounded-lg">
+        <div class="text-[11px] text-[var(--text-muted)] mb-1">JAV.GURU</div>
+        <div class="text-xl sm:text-2xl font-bold text-[var(--text-bright)] tabular-nums">
+          {(stats.sources["JAV.guru"] || 28003).toLocaleString()}
+        </div>
+        <div class="text-[10px] text-[var(--accent-cyan)] mt-1">Master Records</div>
+      </div>
+
+      <div class="bg-[var(--bg-panel)] border border-[var(--border-rule)] p-4 rounded-lg">
+        <div class="text-[11px] text-[var(--text-muted)] mb-1">MISSAV HLS</div>
+        <div class="text-xl sm:text-2xl font-bold text-[var(--text-bright)] tabular-nums">
+          {(stats.sources["MissAV"] || 30443).toLocaleString()}
+        </div>
+        <div class="text-[10px] text-[var(--accent-green)] mt-1">Direct Playlists</div>
+      </div>
+
+      <div class="bg-[var(--bg-panel)] border border-[var(--border-rule)] p-4 rounded-lg">
+        <div class="text-[11px] text-[var(--text-muted)] mb-1">ONEJAV</div>
+        <div class="text-xl sm:text-2xl font-bold text-[var(--text-bright)] tabular-nums">
+          {(stats.sources["OneJAV"] || 4708).toLocaleString()}
+        </div>
+        <div class="text-[10px] text-[var(--text-dim)] mt-1">Verified Torrents</div>
+      </div>
+
+      <div class="bg-[var(--bg-panel)] border border-[var(--border-rule)] p-4 rounded-lg">
+        <div class="text-[11px] text-[var(--text-muted)] mb-1">JAVCT</div>
+        <div class="text-xl sm:text-2xl font-bold text-[var(--text-bright)] tabular-nums">
+          {(stats.sources["JavCT"] || 941).toLocaleString()}
+        </div>
+        <div class="text-[10px] text-[var(--text-dim)] mt-1">Uncensored / Amateur</div>
+      </div>
+
+      <div class="bg-[var(--bg-panel)] border border-[var(--border-rule)] p-4 rounded-lg">
+        <div class="text-[11px] text-[var(--text-muted)] mb-1">MODELS</div>
+        <div class="text-xl sm:text-2xl font-bold text-[var(--text-bright)] tabular-nums">
+          {(stats.sources["Models"] || 1525).toLocaleString()}
+        </div>
+        <div class="text-[10px] text-[var(--accent-cyan)] mt-1">Actresses Directory</div>
+      </div>
+
+      <div class="bg-[var(--bg-panel)] border border-[var(--border-rule)] p-4 rounded-lg">
+        <div class="text-[11px] text-[var(--text-muted)] mb-1">CODE ACCESSIONS</div>
+        <div class="text-xl sm:text-2xl font-bold text-[var(--accent-amber)] tabular-nums">
+          {(stats.total_codes || 36654).toLocaleString()}
+        </div>
+        <div class="text-[10px] text-[var(--text-muted)] mt-1">Unique Index Codes</div>
+      </div>
+    </div>
+
+    <!-- Source Routing Grid -->
+    <div class="space-y-3">
+      <div class="text-xs font-mono text-[var(--text-muted)] uppercase tracking-wider flex items-center justify-between">
+        <span>Channel Indexes & Discovery</span>
+        <span>SELECT SOURCE TO BROWSE</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- JAV.guru Card -->
+        <a href={`${base}browse.html?source=jav.guru`} class="group bg-[var(--bg-panel)] hover:bg-[var(--bg-panel-hover)] border border-[var(--border-rule)] hover:border-[var(--accent-cyan)] p-5 rounded-lg text-inherit no-underline transition-all flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between font-mono text-xs text-[var(--text-dim)] mb-2">
+              <span class="text-[var(--accent-cyan)] font-bold">SOURCE // 01</span>
+              <span>28,000+ items</span>
+            </div>
+            <h3 class="font-display font-bold text-lg text-[var(--text-bright)] group-hover:text-[var(--text-cyan)] transition-colors">
+              JAV.guru Ingestion
+            </h3>
+            <p class="text-xs text-[var(--text-dim)] mt-2 line-clamp-2">
+              Primary media catalogue with cover art thumbnails, release dates, and matched HLS streams.
+            </p>
           </div>
-        ) : (
-          <p class="empty-feed">No records from this source are in the current catalogue snapshot.</p>
-        )}
-      </section>
-    ))}
+          <div class="mt-4 pt-3 border-t border-[var(--border-rule)] flex items-center justify-between font-mono text-[11px] text-[var(--text-dim)]">
+            <span>Filter by Guru Tag</span>
+            <span class="group-hover:translate-x-1 transition-transform text-[var(--accent-cyan)]">Open ↗</span>
+          </div>
+        </a>
+
+        <!-- MissAV Card -->
+        <a href={`${base}browse.html?source=missav`} class="group bg-[var(--bg-panel)] hover:bg-[var(--bg-panel-hover)] border border-[var(--border-rule)] hover:border-[var(--accent-green)] p-5 rounded-lg text-inherit no-underline transition-all flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between font-mono text-xs text-[var(--text-dim)] mb-2">
+              <span class="text-[var(--accent-green)] font-bold">SOURCE // 02</span>
+              <span>30,000+ items</span>
+            </div>
+            <h3 class="font-display font-bold text-lg text-[var(--text-bright)] group-hover:text-[var(--accent-green)] transition-colors">
+              MissAV Stream Index
+            </h3>
+            <p class="text-xs text-[var(--text-dim)] mt-2 line-clamp-2">
+              Decoded M3U8 multi-bitrate streams (1080p, 720p, 480p) ready for instant in-browser playback.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-[var(--border-rule)] flex items-center justify-between font-mono text-[11px] text-[var(--text-dim)]">
+            <span>Direct HLS Player</span>
+            <span class="group-hover:translate-x-1 transition-transform text-[var(--accent-green)]">Open ↗</span>
+          </div>
+        </a>
+
+        <!-- OneJAV Card -->
+        <a href={`${base}browse.html?source=onejav`} class="group bg-[var(--bg-panel)] hover:bg-[var(--bg-panel-hover)] border border-[var(--border-rule)] hover:border-[var(--accent-amber)] p-5 rounded-lg text-inherit no-underline transition-all flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between font-mono text-xs text-[var(--text-dim)] mb-2">
+              <span class="text-[var(--accent-amber)] font-bold">SOURCE // 03</span>
+              <span>4,700+ items</span>
+            </div>
+            <h3 class="font-display font-bold text-lg text-[var(--text-bright)] group-hover:text-[var(--accent-amber)] transition-colors">
+              OneJAV Torrents
+            </h3>
+            <p class="text-xs text-[var(--text-dim)] mt-2 line-clamp-2">
+              Rolling 20-day torrent tracker index with exact file sizes, actresses, and magnet links.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-[var(--border-rule)] flex items-center justify-between font-mono text-[11px] text-[var(--text-dim)]">
+            <span>Direct .torrent Files</span>
+            <span class="group-hover:translate-x-1 transition-transform text-[var(--accent-amber)]">Open ↗</span>
+          </div>
+        </a>
+
+        <!-- JavCT Card -->
+        <a href={`${base}browse.html?source=javct`} class="group bg-[var(--bg-panel)] hover:bg-[var(--bg-panel-hover)] border border-[var(--border-rule)] hover:border-purple-400 p-5 rounded-lg text-inherit no-underline transition-all flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between font-mono text-xs text-[var(--text-dim)] mb-2">
+              <span class="text-purple-400 font-bold">SOURCE // 04</span>
+              <span>900+ items</span>
+            </div>
+            <h3 class="font-display font-bold text-lg text-[var(--text-bright)] group-hover:text-purple-400 transition-colors">
+              JavCT Uncensored
+            </h3>
+            <p class="text-xs text-[var(--text-dim)] mt-2 line-clamp-2">
+              Amateur, uncensored, and category-indexed video links with view counter verification.
+            </p>
+          </div>
+          <div class="mt-4 pt-3 border-t border-[var(--border-rule)] flex items-center justify-between font-mono text-[11px] text-[var(--text-dim)]">
+            <span>Source Page Outlinks</span>
+            <span class="group-hover:translate-x-1 transition-transform text-purple-400">Open ↗</span>
+          </div>
+        </a>
+      </div>
+    </div>
+
+    <!-- Pipeline Architecture & Freshness Notes -->
+    <div class="bg-[var(--bg-panel)] border border-[var(--border-rule)] p-5 rounded-lg font-mono text-xs space-y-3">
+      <div class="flex items-center justify-between border-b border-[var(--border-rule)] pb-2">
+        <span class="text-[var(--text-bright)] font-bold uppercase tracking-wider">Automated Ingestion Pipeline Spec</span>
+        <span class="text-[var(--accent-green)]">STATUS: HEALTHY</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-[var(--text-dim)]">
+        <div>
+          <span class="text-[var(--text-bright)] block mb-1">Cloudflare Clearance</span>
+          <span>Async headless crawl4ai bootstrap passes CF once, generating reusable session cookies for fast aiohttp streaming.</span>
+        </div>
+        <div>
+          <span class="text-[var(--text-bright)] block mb-1">M3U8 Stream Extraction</span>
+          <span>Dean Edwards packed JS unpacker extracts direct HLS endpoints with zero browser runtime overhead.</span>
+        </div>
+        <div>
+          <span class="text-[var(--text-bright)] block mb-1">Deterministic Deduplication</span>
+          <span>Normalized video codes and filename timestamps ensure lossless incremental updates across GitHub Actions daily cron.</span>
+        </div>
+      </div>
+    </div>
+
   </div>
 </BaseLayout>
-
-<style>
-  .home-feed {
-    --feed-ink: #f5f2e9;
-    --feed-muted: #9da8a7;
-    --feed-line: #33403f;
-    --feed-panel: #151e1c;
-    --feed-accent: #c8ef75;
-    color: var(--feed-ink);
-    font-family: 'IBM Plex Mono', monospace;
-  }
-  .feed-heading {
-    display: flex;
-    align-items: end;
-    justify-content: space-between;
-    gap: 24px;
-    padding: 18px 0 28px;
-    border-bottom: 1px solid var(--feed-line);
-  }
-  .eyebrow {
-    margin: 0;
-    color: var(--feed-accent);
-    font-size: 9px;
-    font-weight: 600;
-    letter-spacing: .13em;
-  }
-  .signal, .jump-link > span:first-child {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    margin-right: 7px;
-    border-radius: 50%;
-    background: var(--feed-accent);
-  }
-  .separator { color: var(--feed-muted); padding: 0 5px; }
-  .feed-heading h1 {
-    margin: 15px 0 8px;
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: clamp(46px, 7vw, 82px);
-    line-height: .96;
-    letter-spacing: -.07em;
-  }
-  .feed-heading h1 span { color: var(--feed-accent); }
-  .intro { margin: 0; color: var(--feed-muted); font-size: 11px; }
-  .stats-link {
-    display: grid;
-    gap: 8px;
-    min-width: 180px;
-    margin-bottom: 3px;
-    padding: 13px 15px;
-    border: 1px solid var(--feed-line);
-    color: var(--feed-ink);
-    font-size: 10px;
-    text-decoration: none;
-    transition: border-color .18s ease, background .18s ease;
-  }
-  .stats-link:hover { border-color: var(--feed-accent); background: #c8ef7508; }
-  .stats-link-label { color: var(--feed-muted); font-size: 8px; letter-spacing: .1em; }
-  .stats-link > span:last-child span { color: var(--feed-accent); }
-  .source-jump {
-    display: flex;
-    gap: 8px;
-    overflow-x: auto;
-    padding: 15px 0 4px;
-    scrollbar-width: thin;
-  }
-  .jump-link {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    padding: 8px 10px;
-    border: 1px solid var(--feed-line);
-    color: var(--feed-ink);
-    font-size: 9px;
-    text-decoration: none;
-    transition: border-color .18s ease;
-  }
-  .jump-link:hover { border-color: var(--feed-accent); }
-  .jump-link > span:first-child { width: 6px; height: 6px; }
-  .jump-link.green > span:first-child { background: #8cdbb1; }
-  .jump-link.amber > span:first-child { background: #efbd68; }
-  .jump-link.rose > span:first-child { background: #ed9688; }
-  .jump-count { margin-left: 9px; color: var(--feed-muted); font-variant-numeric: tabular-nums; }
-  .source-feed { padding-top: 37px; scroll-margin-top: 120px; }
-  .source-heading {
-    display: flex;
-    align-items: end;
-    justify-content: space-between;
-    gap: 18px;
-    margin-bottom: 13px;
-  }
-  .source-heading h2 {
-    margin: 5px 0 0;
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 25px;
-    letter-spacing: -.04em;
-  }
-  .archive-link { color: var(--feed-muted); font-size: 9px; text-decoration: none; }
-  .archive-link:hover { color: var(--feed-accent); }
-  .post-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .post-card { min-width: 0; background: var(--feed-panel); border: 1px solid var(--feed-line); }
-  .post-image {
-    position: relative;
-    display: block;
-    aspect-ratio: 16 / 9;
-    overflow: hidden;
-    background: #202a27;
-    color: var(--feed-muted);
-    text-decoration: none;
-  }
-  .post-image img { width: 100%; height: 100%; display: block; object-fit: cover; transition: transform .3s ease, opacity .3s ease; }
-  .post-image:hover img { transform: scale(1.035); opacity: .8; }
-  .no-image { display: grid; width: 100%; height: 100%; place-items: center; font-size: 9px; letter-spacing: .12em; }
-  .source-stamp {
-    position: absolute;
-    left: 9px;
-    top: 9px;
-    padding: 5px 7px;
-    background: #101614d9;
-    color: var(--feed-ink);
-    font-size: 8px;
-    letter-spacing: .04em;
-  }
-  .image-arrow {
-    position: absolute;
-    right: 9px;
-    bottom: 8px;
-    color: var(--feed-ink);
-    font-size: 14px;
-    opacity: 0;
-    transition: opacity .18s ease;
-  }
-  .post-image:hover .image-arrow { opacity: 1; }
-  .post-body { padding: 11px 12px 12px; }
-  .post-meta { display: flex; justify-content: space-between; gap: 8px; color: var(--feed-muted); font-size: 8px; }
-  .post-code { color: var(--feed-accent); font-weight: 600; letter-spacing: .05em; }
-  .post-meta time { text-align: right; }
-  .post-card h3 {
-    display: -webkit-box;
-    min-height: 36px;
-    margin: 9px 0 11px;
-    overflow: hidden;
-    color: var(--feed-ink);
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 1.3;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-  .post-cast { margin: -5px 0 10px; overflow: hidden; color: var(--feed-muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
-  .post-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 9px; border-top: 1px solid var(--feed-line); color: var(--feed-muted); font-size: 8px; }
-  .post-foot a { color: var(--feed-ink); text-decoration: none; white-space: nowrap; }
-  .post-foot a:hover { color: var(--feed-accent); }
-  .source-feed.green .eyebrow, .source-feed.green .post-code { color: #8cdbb1; }
-  .source-feed.amber .eyebrow, .source-feed.amber .post-code { color: #efbd68; }
-  .source-feed.rose .eyebrow, .source-feed.rose .post-code { color: #ed9688; }
-  .source-feed.green .post-card { border-top-color: #8cdbb1; }
-  .source-feed.amber .post-card { border-top-color: #efbd68; }
-  .source-feed.rose .post-card { border-top-color: #ed9688; }
-  .empty-feed { padding: 24px; border: 1px dashed var(--feed-line); color: var(--feed-muted); font-size: 10px; }
-  @media (max-width: 800px) { .post-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 560px) {
-    .feed-heading { align-items: start; flex-direction: column; }
-    .stats-link { width: 100%; }
-    .source-heading h2 { font-size: 21px; }
-    .archive-link { white-space: nowrap; }
-    .post-grid { gap: 8px; }
-    .post-body { padding: 9px; }
-    .post-card h3 { font-size: 12px; }
-    .post-foot { font-size: 7px; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .stats-link, .jump-link, .post-image img, .image-arrow { transition: none; }
-  }
-</style>

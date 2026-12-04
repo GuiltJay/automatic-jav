@@ -34,7 +34,6 @@ run_py "$SCRIPTS_DIR/build_stats.py"
 
 # Build compact catalogue feed for browse page
 run_py "$SCRIPTS_DIR/build_catalogue.py"
-run_py "$SCRIPTS_DIR/enrich_homepage.py"
 
 # Refresh Home with newly extracted streams
 run_py "$SCRIPTS_DIR/build_index.py"
