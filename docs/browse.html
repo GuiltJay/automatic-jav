@@ -408,16 +408,31 @@
 
         // Actions footer
         const actions = document.createElement('div');
-        actions.className = 'p-2 bg-[var(--bg-shell)] border-t border-[var(--border-rule)] flex items-center justify-between gap-2';
+        actions.className = 'p-2 bg-[var(--bg-shell)] border-t border-[var(--border-rule)] flex flex-wrap items-center justify-between gap-2';
 
         const playBtn = document.createElement('button');
         playBtn.type = 'button';
-        playBtn.className = 'flex-1 py-1 px-2 rounded bg-[var(--bg-panel-elevated)] hover:bg-[var(--bg-panel-hover)] border border-[var(--border-rule)] text-[var(--text-bright)] text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer';
+        playBtn.className = 'flex-1 min-w-[72px] py-1 px-2 rounded bg-[var(--bg-panel-elevated)] hover:bg-[var(--bg-panel-hover)] border border-[var(--border-rule)] text-[var(--text-bright)] text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer';
         const playIcon = document.createElement('span');
         playIcon.textContent = '▶';
         playBtn.appendChild(playIcon);
         playBtn.append(' Play');
         playBtn.onclick = () => window.AppPlayer?.play(item);
+
+        const copyToClipboard = async (text) => {
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch {
+            const helper = document.createElement('textarea');
+            helper.value = text;
+            helper.style.position = 'fixed';
+            helper.style.opacity = '0';
+            document.body.appendChild(helper);
+            helper.select();
+            document.execCommand('copy');
+            helper.remove();
+          }
+        };
 
         const streamUrl = item.streams?.map(stream =>
           typeof stream === 'string' ? stream : stream?.url
@@ -430,22 +445,28 @@
           copyBtn.title = 'Copy the first available stream URL';
           copyBtn.onclick = async (e) => {
             e.stopPropagation();
-            try {
-              await navigator.clipboard.writeText(streamUrl);
-            } catch {
-              const helper = document.createElement('textarea');
-              helper.value = streamUrl;
-              helper.style.position = 'fixed';
-              helper.style.opacity = '0';
-              document.body.appendChild(helper);
-              helper.select();
-              document.execCommand('copy');
-              helper.remove();
-            }
+            await copyToClipboard(streamUrl);
             copyBtn.textContent = 'Copied!';
             setTimeout(() => { copyBtn.textContent = 'Copy stream'; }, 1200);
           };
           actions.appendChild(copyBtn);
+
+          const isSurrit = /surrit\.com/i.test(streamUrl);
+          const mpvCmd = isSurrit
+            ? `mpv --referrer="https://missav.ai/" "${streamUrl}"`
+            : `mpv "${streamUrl}"`;
+          const mpvBtn = document.createElement('button');
+          mpvBtn.type = 'button';
+          mpvBtn.className = 'py-1 px-2 rounded bg-[var(--bg-panel-elevated)] hover:bg-[var(--bg-panel-hover)] border border-[var(--border-rule)] text-[var(--accent-green)] text-[11px] cursor-pointer';
+          mpvBtn.textContent = 'Copy mpv';
+          mpvBtn.title = 'Copy mpv command with MissAV referrer header';
+          mpvBtn.onclick = async (e) => {
+            e.stopPropagation();
+            await copyToClipboard(mpvCmd);
+            mpvBtn.textContent = 'Copied!';
+            setTimeout(() => { mpvBtn.textContent = 'Copy mpv'; }, 1200);
+          };
+          actions.appendChild(mpvBtn);
         }
 
         const outBtn = document.createElement('a');
