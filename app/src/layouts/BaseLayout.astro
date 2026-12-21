@@ -280,6 +280,7 @@ const navLinks = [
     window.AppPlayer = (function() {
       let hlsInstance = null;
       let currentPlayId = 0;
+      let currentStreamUrl = '';
       const JAVGURU_WORKER = 'https://javguru.mrspidyxd.workers.dev/?url=';
       const SERVER_LABELS = {
         jk: 'Maxstream',
@@ -479,6 +480,7 @@ const navLinks = [
 
       function loadSource(url, type, quality) {
         const browserUrl = url;
+        currentStreamUrl = browserUrl || '';
         if (qualityTag) qualityTag.textContent = quality;
         if (statusBox) statusBox.classList.add('hidden');
 
@@ -504,7 +506,12 @@ const navLinks = [
           });
           hlsInstance.on(HlsClass.Events.ERROR, (_, data) => {
             if (data.fatal) {
-              handlePlayerError(`Playback error: Stream source returned code ${data.response?.code || 'offline'}.`);
+              const code = data.response?.code;
+              if (/surrit\.com/i.test(streamUrl) && (!code || code === 403)) {
+                handlePlayerError('Browser blocked by surrit.com Referer/CORS policy. Play with mpv (or check JAV.guru Mirrors below).');
+              } else {
+                handlePlayerError(`Playback error: Stream source returned code ${code || 'offline'}.`);
+              }
             }
           });
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
@@ -516,7 +523,53 @@ const navLinks = [
       }
 
       function handlePlayerError(msg) {
-        if (statusBox) statusBox.classList.remove('hidden');
+        if (statusBox) {
+          statusBox.classList.remove('hidden');
+          const oldActions = statusBox.querySelector('.player-error-actions');
+          if (oldActions) oldActions.remove();
+          if (currentStreamUrl && currentStreamUrl.includes('.m3u8')) {
+            const act = document.createElement('div');
+            act.className = 'player-error-actions flex flex-wrap items-center justify-center gap-2 mt-3 mb-2';
+            const mpvCmd = /surrit\.com/i.test(currentStreamUrl)
+              ? `mpv --referrer="https://missav.ai/" "${currentStreamUrl}"`
+              : `mpv "${currentStreamUrl}"`;
+            const copyText = async (txt) => {
+              try {
+                await navigator.clipboard.writeText(txt);
+              } catch {
+                const ta = document.createElement('textarea');
+                ta.value = txt;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+              }
+            };
+            const mpvBtn = document.createElement('button');
+            mpvBtn.type = 'button';
+            mpvBtn.className = 'px-3 py-1.5 rounded bg-[var(--accent-green)] text-black font-semibold text-xs border-0 cursor-pointer';
+            mpvBtn.textContent = 'Copy mpv command';
+            mpvBtn.onclick = async () => {
+              await copyText(mpvCmd);
+              mpvBtn.textContent = 'Copied mpv!';
+              setTimeout(() => { mpvBtn.textContent = 'Copy mpv command'; }, 1500);
+            };
+            const urlBtn = document.createElement('button');
+            urlBtn.type = 'button';
+            urlBtn.className = 'px-3 py-1.5 rounded bg-[var(--bg-panel-elevated)] border border-[var(--border-rule)] text-[var(--accent-cyan)] text-xs cursor-pointer';
+            urlBtn.textContent = 'Copy URL';
+            urlBtn.onclick = async () => {
+              await copyText(currentStreamUrl);
+              urlBtn.textContent = 'Copied!';
+              setTimeout(() => { urlBtn.textContent = 'Copy URL'; }, 1500);
+            };
+            act.appendChild(mpvBtn);
+            act.appendChild(urlBtn);
+            statusBox.insertBefore(act, fallbackLink || null);
+          }
+        }
         if (errorMsg) errorMsg.textContent = msg;
       }
 
