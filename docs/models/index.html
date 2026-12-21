@@ -225,6 +225,72 @@
     // HLS Player Island Controller
     window.AppPlayer = (function() {
       let hlsInstance = null;
+      let currentPlayId = 0;
+      const JAVGURU_WORKER = 'https://javguru.mrspidyxd.workers.dev/?url=';
+      const SERVER_LABELS = {
+        jk: 'Maxstream',
+        st: 'Streamtape',
+        dr: 'Streamtape',
+        sb: 'Mixdrop',
+        xr: 'Mixdrop',
+        vo: 'Doodstream',
+        br: 'Doodstream',
+      };
+      const javguruCache = new Map();
+
+      function serverLabel(code, url) {
+        if (code && SERVER_LABELS[code]) return SERVER_LABELS[code];
+        try {
+          const host = new URL(url).hostname.replace(/^www\./, '');
+          return host.split('.')[0] || code || 'Mirror';
+        } catch {
+          return code || 'Mirror';
+        }
+      }
+
+      async function resolveJavguruServers(pageUrl, container, playId, safeUrl) {
+        const existing = container.querySelector('.jg-servers-wrap');
+        if (existing) existing.remove();
+
+        const wrap = document.createElement('span');
+        wrap.className = 'jg-servers-wrap inline-flex flex-wrap items-center gap-2';
+        const status = document.createElement('span');
+        status.className = 'text-[var(--text-muted)] text-[11px]';
+        status.textContent = 'Resolving servers...';
+        wrap.appendChild(status);
+        container.appendChild(wrap);
+
+        try {
+          let results = javguruCache.get(pageUrl);
+          if (!results) {
+            const res = await fetch(JAVGURU_WORKER + encodeURIComponent(pageUrl));
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+            results = Array.isArray(data.results) ? data.results : [];
+            javguruCache.set(pageUrl, results);
+          }
+          if (playId !== currentPlayId) return;
+          wrap.replaceChildren();
+          const valid = results.filter(r => safeUrl(r?.url) !== '#');
+          if (valid.length === 0) {
+            status.textContent = 'No mirrors found.';
+            wrap.appendChild(status);
+            return;
+          }
+          valid.forEach((r) => {
+            const a = document.createElement('a');
+            a.href = safeUrl(r.url);
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.className = 'px-2 py-1 rounded bg-[var(--bg-panel-elevated)] hover:bg-[var(--bg-panel-hover)] border border-[var(--accent-cyan)] text-[var(--accent-cyan)] font-mono text-xs no-underline';
+            a.textContent = `${serverLabel(r.server, r.url)} ↗`;
+            wrap.appendChild(a);
+          });
+        } catch (err) {
+          if (playId !== currentPlayId) return;
+          status.textContent = `Mirror lookup failed (${err.message || 'error'})`;
+        }
+      }
       const dialog = document.getElementById('video-player-dialog');
       const video = document.getElementById('hls-video');
       const titleEl = document.getElementById('player-title');
@@ -258,6 +324,7 @@
 
       async function play(item) {
         stop();
+        const playId = ++currentPlayId;
         function safeUrl(raw) {
           if (!raw || typeof raw !== 'string') return '#';
           const trimmed = raw.trim();
@@ -295,6 +362,19 @@
               pill.onclick = () => loadSource(safeUrl(s.url), 'hls', s.quality || 'stream');
               pillsContainer.appendChild(pill);
             });
+          }
+
+          const pageHref = safeUrl(item.page_url);
+          if (/^https?:\/\/(?:www\.)?jav\.guru\//i.test(pageHref)) {
+            const resolveBtn = document.createElement('button');
+            resolveBtn.type = 'button';
+            resolveBtn.className = 'px-2 py-1 rounded bg-[var(--bg-panel-elevated)] hover:bg-[var(--bg-panel-hover)] border border-[var(--accent-green)] text-[var(--accent-green)] font-mono text-xs cursor-pointer';
+            resolveBtn.textContent = 'JAV.guru Mirrors';
+            resolveBtn.onclick = () => resolveJavguruServers(pageHref, pillsContainer, playId, safeUrl);
+            pillsContainer.appendChild(resolveBtn);
+            if (streams.length === 0) {
+              resolveJavguruServers(pageHref, pillsContainer, playId, safeUrl);
+            }
           }
         }
 
