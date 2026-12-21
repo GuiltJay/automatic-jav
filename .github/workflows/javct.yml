@@ -3,10 +3,6 @@ name: JavCT Scraper
 on:
   workflow_dispatch:
 
-concurrency:
-  group: scraper-publish
-  cancel-in-progress: false
-
 permissions:
   contents: write
 
@@ -18,16 +14,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Build Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          load: true
-          tags: javct-pipeline
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+        run: |
+          docker build -t javct-pipeline .
 
       - name: Run JavCT pipeline
         run: |
@@ -36,9 +27,6 @@ jobs:
             -v "${GITHUB_WORKSPACE}/docs:/app/docs" \
             javct-pipeline \
             bash javct_pipeline.sh
-
-      - name: Archive raw snapshots
-        uses: ./.github/actions/archive-raw
 
       - name: Commit & push data
         run: |

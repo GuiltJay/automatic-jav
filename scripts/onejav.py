@@ -24,7 +24,7 @@ from crawl4ai import AsyncWebCrawler
 BASE_URL = "https://onejav.com"
 DAYS_TO_SCRAPE = 20
 MAX_RETRIES = 5
-MAX_CONCURRENCY = 4
+MAX_CONCURRENCY = 8
 
 TIMEOUT = 30
 
@@ -423,21 +423,13 @@ async def scrape_new_actresses(session: aiohttp.ClientSession, sem: asyncio.Sema
 # =========================
 
 def merge_all_csvs():
-    """Merge the existing master with this run's raw CSVs."""
+    """Merge ALL .csv files recursively from results/raw_onejav/ -> onejav.csv"""
     print("\n--- Merging All Data ---")
     seen: set[str] = set()
     rows: list[dict] = []
 
     if not RAW_DIR.exists():
         return
-
-    if MASTER_CSV.exists():
-        with MASTER_CSV.open(newline="", encoding="utf-8") as f:
-            for r in csv.DictReader(f):
-                code = r.get("code", "").strip().lower()
-                if code and code not in seen:
-                    seen.add(code)
-                    rows.append(r)
 
     csv_files = list(RAW_DIR.rglob("*.csv"))
     print(f"[*] Found {len(csv_files)} CSV files to merge.")
@@ -471,9 +463,10 @@ async def main():
 
     timeout = aiohttp.ClientTimeout(total=TIMEOUT)
     connector = aiohttp.TCPConnector(
-        limit=40,
-        limit_per_host=10,
+        limit=60,
+        limit_per_host=15,
         ttl_dns_cache=300,
+        enable_cleanup_closed=True,
     )
     sem = asyncio.Semaphore(MAX_CONCURRENCY)
 
