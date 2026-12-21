@@ -361,15 +361,33 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
         placeholder.textContent = 'NO PREVIEW';
 
         const originalImg = safeUrl(item.image_url);
-        const proxyImg = originalImg && originalImg.startsWith('http')
-          ? safeUrl(IMAGE_PROXY + encodeURIComponent(originalImg))
-          : '';
-        const imgCandidates = [originalImg, proxyImg].filter(Boolean);
+        const imgCandidates = [];
+        if (originalImg) {
+          imgCandidates.push(originalImg);
+          const fourhoiMatch = originalImg.match(/^(https:\/\/fourhoi\.com\/)([^/]+)(\/cover-(?:n|t)\.jpg)$/i);
+          if (fourhoiMatch) {
+            const [, origin, code, file] = fourhoiMatch;
+            const hasLeak = /-uncensored-leak$/i.test(code);
+            const baseCode = hasLeak ? code.replace(/-uncensored-leak$/i, '') : code;
+            const altCode = hasLeak ? baseCode : `${baseCode}-uncensored-leak`;
+            imgCandidates.push(`${origin}${altCode}${file}`);
+            imgCandidates.push(`${origin}${baseCode}-chinese-subtitle${file}`);
+            if (file.toLowerCase() === '/cover-n.jpg') {
+              imgCandidates.push(`${origin}${code}/cover-t.jpg`);
+              imgCandidates.push(`${origin}${altCode}/cover-t.jpg`);
+            }
+          }
+          if (originalImg.startsWith('http')) {
+            const proxyImg = safeUrl(IMAGE_PROXY + encodeURIComponent(originalImg));
+            if (proxyImg) imgCandidates.push(proxyImg);
+          }
+        }
         let imgCandidateIndex = 0;
         const imgSrc = imgCandidates[imgCandidateIndex] || '';
 
         if (imgSrc) {
           const img = document.createElement('img');
+          img.referrerPolicy = 'no-referrer';
           img.src = imgSrc;
           img.loading = 'lazy';
           img.alt = item.code || 'Media';
