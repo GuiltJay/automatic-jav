@@ -1,14 +1,45 @@
 import functools
 import http.server
+import json
 import os
+import re
 import socket
 import threading
 import time
+from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import sync_playwright
 
 DOCS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "docs"))
 DEFAULT_PORT = 4173
+
+
+def detect_base_path() -> str:
+    """Read the Astro base path baked into docs/index.html (e.g. '/automatic-jav/' or '/')."""
+    index_path = os.path.join(DOCS_DIR, "index.html")
+    try:
+        with open(index_path, "r", encoding="utf-8") as f:
+            match = re.search(r'data-base="([^"]*)"', f.read(8192))
+        if match and match.group(1):
+            base = match.group(1)
+            if not base.startswith("/"):
+                base = "/" + base
+            if not base.endswith("/"):
+                base = base + "/"
+            return base
+    except OSError:
+        pass
+    return "/"
+
+
+def has_json_items(filename: str) -> bool:
+    path = os.path.join(DOCS_DIR, filename)
+    if not os.path.exists(path):
+        return False
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    items = data if isinstance(data, list) else data.get("items", [])
+    return len(items) > 0
 
 
 def is_port_open(port: int) -> bool:
@@ -18,6 +49,25 @@ def is_port_open(port: int) -> bool:
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    base_path = "/"
+
+    def send_head(self):
+        split = urlsplit(self.path)
+        req_path = split.path
+        prefix = self.base_path.rstrip("/")
+        if prefix:
+            if req_path == prefix:
+                self.send_response(301)
+                self.send_header("Location", prefix + "/")
+                self.end_headers()
+                return None
+            if not req_path.startswith(prefix + "/"):
+                self.send_error(404, "Not Found")
+                return None
+            stripped = req_path[len(prefix):] or "/"
+            self.path = stripped + (f"?{split.query}" if split.query else "")
+        return super().send_head()
+
     def log_message(self, format, *args):
         pass  # suppress request log spam in test output
 
@@ -27,15 +77,17 @@ def server_url():
     port = DEFAULT_PORT
     server = None
     thread = None
+    base_path = detect_base_path()
 
     if not is_port_open(port):
         handler = functools.partial(QuietHandler, directory=DOCS_DIR)
+        QuietHandler.base_path = base_path
         server = http.server.ThreadingHTTPServer(("127.0.0.1", port), handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         time.sleep(0.3)
 
-    base_url = f"http://127.0.0.1:{port}"
+    base_url = f"http://127.0.0.1:{port}{base_path.rstrip('/')}"
     yield base_url
 
     if server:
@@ -122,8 +174,10 @@ def test_browse_catalogue_and_player(server_url, browser_instance):
     cards = page.locator("#cards-grid article")
     initial_count = cards.count()
     if initial_count == 0:
-        context.close()
-        pytest.skip("No cards loaded in browse grid (empty dataset)")
+        if not has_json_items("catalogue.json"):
+            context.close()
+            pytest.skip("No cards loaded in browse grid (empty dataset)")
+        pytest.fail("No cards loaded in browse grid despite non-empty catalogue.json")
 
     # Test Search Filter with an existing item code
     target_code = cards.first.locator(".card-code").first.text_content().strip()
@@ -169,33 +223,47 @@ def test_browse_catalogue_and_player(server_url, browser_instance):
 def test_codes_page(server_url, browser_instance):
     context = browser_instance.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
+    bad_responses = []
+    page.on("response", lambda r: bad_responses.append((r.status, r.url)) if r.url.startswith(server_url) and r.status >= 400 else None)
     page.goto(f"{server_url}/codes.html")
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(500)
+    assert not bad_responses, f"HTTP errors on codes page: {bad_responses}"
     chips = page.locator("#codes-grid button")
     assert chips.count() > 0, "No code chips loaded"
+    assert "Failed to load" not in page.locator("#codes-grid").text_content()
+    assert "<!doctype" not in chips.first.text_content().lower()
     context.close()
 
 
 def test_models_page(server_url, browser_instance):
     context = browser_instance.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
+    bad_responses = []
+    page.on("response", lambda r: bad_responses.append((r.status, r.url)) if r.url.startswith(server_url) and r.status >= 400 else None)
     page.goto(f"{server_url}/models.html")
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(500)
+    assert not bad_responses, f"HTTP errors on models page: {bad_responses}"
     models = page.locator("#models-grid a")
     if models.count() == 0:
-        context.close()
-        pytest.skip("No models loaded (empty dataset)")
+        if not has_json_items("models.json"):
+            context.close()
+            pytest.skip("No models loaded (empty dataset)")
+        pytest.fail("No models loaded despite non-empty models.json")
     context.close()
 
 
 def test_stats_page(server_url, browser_instance):
     context = browser_instance.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
+    bad_responses = []
+    page.on("response", lambda r: bad_responses.append((r.status, r.url)) if r.url.startswith(server_url) and r.status >= 400 else None)
     page.goto(f"{server_url}/stats.html")
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(500)
+    assert not bad_responses, f"HTTP errors on stats page: {bad_responses}"
+    assert "historical dates recorded" in page.locator("#chart-total-days").text_content()
     bars = page.locator("#timeline-bars > div")
     assert bars.count() > 0, "No timeline bars rendered"
     context.close()
@@ -204,9 +272,13 @@ def test_stats_page(server_url, browser_instance):
 def test_sitemap_page(server_url, browser_instance):
     context = browser_instance.new_context(viewport={"width": 1440, "height": 900})
     page = context.new_page()
+    bad_responses = []
+    page.on("response", lambda r: bad_responses.append((r.status, r.url)) if r.url.startswith(server_url) and r.status >= 400 else None)
     page.goto(f"{server_url}/sitemap.html")
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(500)
+    assert not bad_responses, f"HTTP errors on sitemap page: {bad_responses}"
+    assert "indexed links" in page.locator("#sitemap-count").text_content()
     sitemap_rows = page.locator("#sitemap-list > div")
     assert sitemap_rows.count() > 0, "No sitemap rows rendered"
     context.close()

@@ -121,7 +121,7 @@ jobs:
 
       - name: Run UI & Routing Verification
         run: |
-          pip install pytest playwright
+          pip install pytest playwright beautifulsoup4==4.13.4
           playwright install --with-deps chromium
           python3 -m pytest -q
 
