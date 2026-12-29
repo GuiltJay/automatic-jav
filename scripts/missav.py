@@ -6,7 +6,8 @@ import re
 import os
 import csv
 import json
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from typing import List, Optional
 from datetime import datetime, timezone
 import aiohttp
@@ -43,8 +44,10 @@ CATEGORIES = [
     
 
 MAX_PAGES = 100             # pagination depth per category (reduced from 300 — most content in first 50-100 pages)
-PAGE_CONCURRENCY = 20       # concurrent listing pages (increased from 12)
-POST_CONCURRENCY = 30       # concurrent post pages (increased from 20)
+PAGE_CONCURRENCY = 6        # concurrent listing pages (kept modest to avoid 429 rate limits)
+POST_CONCURRENCY = 10       # concurrent post pages (kept modest to avoid 429 rate limits)
+MAX_RETRIES = 2             # retries for transient 429/5xx or network errors
+RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
 EMPTY_PAGE_THRESHOLD = 5    # stop early if this many consecutive pages return no results
 
 RAW_DIR = "results/raw_missav"
@@ -94,10 +97,13 @@ def build_guru_code_urls() -> List[str]:
 @dataclass
 class Fetcher:
     session: Optional[aiohttp.ClientSession] = None
+    status_counts: Counter = field(default_factory=Counter)
+    error_counts: Counter = field(default_factory=Counter)
+    first_error: Optional[str] = None
 
     async def __aenter__(self):
         timeout = aiohttp.ClientTimeout(total=30)
-        connector = aiohttp.TCPConnector(limit=50, limit_per_host=20)
+        connector = aiohttp.TCPConnector(limit=20, limit_per_host=POST_CONCURRENCY)
         self.session = aiohttp.ClientSession(timeout=timeout, connector=connector)
         return self
 
@@ -105,14 +111,38 @@ class Fetcher:
         if self.session:
             await self.session.close()
 
+    def summary(self, label: str) -> str:
+        statuses = ", ".join(f"{k}={v}" for k, v in sorted(self.status_counts.items())) or "none"
+        errors = ", ".join(f"{k}={v}" for k, v in sorted(self.error_counts.items())) or "none"
+        extra = f" | first_error={self.first_error}" if self.first_error else ""
+        return f"[http:{label}] statuses: {statuses} | errors: {errors}{extra}"
+
     async def fetch(self, url: str) -> Optional[str]:
-        try:
-            async with self.session.get(url) as r:
-                if r.status != 200:
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                async with self.session.get(url) as r:
+                    self.status_counts[str(r.status)] += 1
+                    if r.status == 200:
+                        return await r.text(errors="ignore")
+                    if r.status in RETRYABLE_STATUSES and attempt < MAX_RETRIES:
+                        retry_after = r.headers.get("Retry-After", "")
+                        try:
+                            delay = min(10.0, max(0.5, float(retry_after)))
+                        except ValueError:
+                            delay = 1.0 * (2 ** attempt)
+                        await asyncio.sleep(delay)
+                        continue
                     return None
-                return await r.text(errors="ignore")
-        except Exception:
-            return None
+            except Exception as exc:
+                name = type(exc).__name__
+                self.error_counts[name] += 1
+                if self.first_error is None:
+                    self.first_error = f"{name}: {exc}"
+                if attempt < MAX_RETRIES:
+                    await asyncio.sleep(1.0 * (2 ** attempt))
+                    continue
+                return None
+        return None
 
 # =========================
 # DECODER UTILITIES
@@ -337,6 +367,7 @@ async def collect_all_posts(fetcher: Fetcher) -> List[str]:
         if (extract_video_code(url) or "").lower() not in processed_codes
     }
     skipped = before - len(all_posts)
+    print(fetcher.summary("categories"))
     print(f"Skipped {skipped} already-processed links")
     print(f"Total Links To Be Processed: {len(all_posts)}")
 
@@ -403,6 +434,7 @@ async def main():
         sem = asyncio.Semaphore(POST_CONCURRENCY)
         tasks = [process_post(u, fetcher, sem) for u in post_urls]
         results = await asyncio.gather(*tasks)
+        print(fetcher.summary("total"))
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     os.makedirs(RAW_DIR, exist_ok=True)
@@ -433,18 +465,21 @@ async def main():
                 "source": infer_source(pl),
             })
 
-    with open(csv_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(
-            f,
-            fieldnames=["page_url", "video_code", "playlist_url", "quality", "source"]
-        )
-        writer.writeheader()
-        writer.writerows(rows)
+    if not rows and os.path.isfile(csv_path) and os.path.getsize(csv_path) > 100:
+        print(f"[!] 0 rows collected today; preserving existing non-empty {csv_path}")
+    else:
+        with open(csv_path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(
+                f,
+                fieldnames=["page_url", "video_code", "playlist_url", "quality", "source"]
+            )
+            writer.writeheader()
+            writer.writerows(rows)
 
-    with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(rows, f, indent=2, ensure_ascii=False)
+        with open(json_path, "w", encoding="utf-8") as f:
+            json.dump(rows, f, indent=2, ensure_ascii=False)
 
-    print(f"[✓] Daily files written: {csv_path}, {json_path}")
+        print(f"[✓] Daily files written: {csv_path}, {json_path} ({len(rows)} rows)")
 
     merge_daily_csvs()
 
