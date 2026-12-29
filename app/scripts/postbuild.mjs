@@ -56,3 +56,7 @@ if (fs.existsSync(publicDir)) {
     }
   });
 }
+
+// 4. Preserve .nojekyll so Jekyll-based GitHub Pages serves _astro/ assets
+fs.writeFileSync(path.join(docsDir, ".nojekyll"), "");
+console.log("✓ Wrote docs/.nojekyll");
