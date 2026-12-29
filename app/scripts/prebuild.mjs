@@ -30,5 +30,6 @@ if (fs.existsSync(docsDir)) {
 const hlsDist = path.resolve(__dirname, '../node_modules/hls.js/dist/hls.min.js');
 if (fs.existsSync(hlsDist)) {
   fs.copyFileSync(hlsDist, path.join(publicDir, 'hls.min.js'));
-  console.log('✓ Emitted locked npm hls.js (v1.7.2) to public/hls.min.js');
+  const hlsPkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../node_modules/hls.js/package.json'), 'utf8'));
+  console.log(`✓ Emitted locked npm hls.js (v${hlsPkg.version}) to public/hls.min.js`);
 }

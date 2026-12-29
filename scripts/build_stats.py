@@ -69,7 +69,7 @@ def load_data():
     codes_path = os.path.join(DOCS_DIR, "codes.txt")
     if os.path.exists(codes_path):
         with open(codes_path, encoding="utf-8") as f:
-            stats["total_codes"] = len([code_line for code_line in f.read().splitlines() if code_line.strip()])
+            stats["total_codes"] = sum(1 for line in f if line.strip())
 
     return stats
 

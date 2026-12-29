@@ -12,13 +12,21 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
       - name: Build Docker image
-        run: |
-          docker build -t onejav-pipeline .
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          load: true
+          tags: onejav-pipeline
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Run OneJAV pipeline
         run: |
@@ -44,7 +52,7 @@ jobs:
           fi
 
       - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./docs

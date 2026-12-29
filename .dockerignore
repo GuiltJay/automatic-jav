@@ -1,6 +1,12 @@
-results/raw/
-results/raw_missav/
-results/processed/
 .git/
+.github/
+.claude/
+app/
+docs/
+results/
+tests/
 dump/
-README.md
+*.md
+__pycache__/
+*.pyc
+.pytest_cache/

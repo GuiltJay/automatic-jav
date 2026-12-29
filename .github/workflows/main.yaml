@@ -17,16 +17,24 @@ jobs:
       # CHECKOUT
       # -------------------------
       - name: Checkout repository
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
       # -------------------------
-      # BUILD DOCKER IMAGE (ONCE)
+      # BUILD DOCKER IMAGE (ONCE, CACHED)
       # -------------------------
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
       - name: Build Docker image
-        run: |
-          docker build -t scraper-pipeline .
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          load: true
+          tags: scraper-pipeline
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       # -------------------------
       # RUN JAV.GURU PIPELINE (default CMD)
@@ -98,9 +106,9 @@ jobs:
       # BUILD ASTRO STATIC FRONTEND
       # -------------------------
       - name: Setup Node.js
-        uses: actions/setup-node@v4.2.0
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '22.14.0'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: app/package-lock.json
 
@@ -114,14 +122,14 @@ jobs:
       # TEST SUITE VERIFICATION
       # -------------------------
       - name: Setup Python for Tests
-        uses: actions/setup-python@v5.4.0
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.12'
+          python-version: '3.13'
           cache: 'pip'
 
       - name: Run UI & Routing Verification
         run: |
-          pip install pytest playwright beautifulsoup4==4.13.4
+          pip install --no-cache-dir pytest playwright beautifulsoup4==4.15.0
           playwright install --with-deps chromium
           python3 -m pytest -q
 
@@ -157,7 +165,7 @@ jobs:
       # DEPLOY TO GITHUB PAGES
       # -------------------------
       - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4.0.0
+        uses: peaceiris/actions-gh-pages@v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./docs

@@ -6,6 +6,7 @@ Reduces client payload from ~19MB down to ~650KB.
 from __future__ import annotations
 
 import csv
+import heapq
 import json
 import os
 import re
@@ -54,8 +55,8 @@ def build_catalogue():
     combined_path = os.path.join(RESULTS_DIR, "combined.csv")
     if os.path.isfile(combined_path):
         with open(combined_path, newline="", encoding="utf-8") as f:
-            rows = sorted(csv.DictReader(f), key=lambda row: record_date(row, "date_added"), reverse=True)
-            for row in rows[:1000]:
+            rows = heapq.nlargest(1000, csv.DictReader(f), key=lambda row: record_date(row, "date_added"))
+            for row in rows:
                 url = (row.get("page_url") or "").strip()
                 if not url or url in seen_urls:
                     continue
@@ -95,8 +96,8 @@ def build_catalogue():
     onejav_path = os.path.join(RESULTS_DIR, "onejav.csv")
     if os.path.isfile(onejav_path):
         with open(onejav_path, newline="", encoding="utf-8") as f:
-            rows = sorted(csv.DictReader(f), key=lambda row: row.get("date", ""), reverse=True)
-            for row in rows[:600]:
+            rows = heapq.nlargest(600, csv.DictReader(f), key=lambda row: row.get("date", ""))
+            for row in rows:
                 url = (row.get("page_url") or "").strip()
                 if not url or url in seen_urls:
                     continue

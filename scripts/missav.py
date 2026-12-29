@@ -309,7 +309,7 @@ async def collect_posts_for_category(
         if not html:
             return set()
 
-        soup = BeautifulSoup(html, "html.parser")
+        soup = BeautifulSoup(html, "lxml")
         return {
             urljoin(start_url + "/", a["href"])
             for a in soup.select("div.thumbnail a[href]")
@@ -390,38 +390,34 @@ async def process_post(url: str, fetcher: Fetcher, sem: asyncio.Semaphore):
 # =========================
 
 def merge_daily_csvs():
-    seen, rows = set(), []
-
     if not os.path.isdir(RAW_DIR):
         return
 
-    for file in sorted(os.listdir(RAW_DIR)):
-        if not file.endswith(".csv"):
-            continue
-
-        with open(os.path.join(RAW_DIR, file), newline="", encoding="utf-8") as f:
-            for r in csv.DictReader(f):
-                page_url = r.get("page_url", "")
-                playlist_url = r.get("playlist_url", "")
-                if not page_url or not playlist_url:
-                    continue
-                key = (page_url, playlist_url)
-                if key in seen:
-                    continue
-                seen.add(key)
-                rows.append(r)
-
     os.makedirs(os.path.dirname(MASTER_CSV), exist_ok=True)
+    tmp_path = f"{MASTER_CSV}.tmp"
+    seen: set[tuple[str, str]] = set()
+    fieldnames = ["page_url", "video_code", "playlist_url", "quality", "source"]
 
-    with open(MASTER_CSV, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(
-            f,
-            fieldnames=["page_url", "video_code", "playlist_url", "quality", "source"]
-        )
+    with open(tmp_path, "w", newline="", encoding="utf-8") as out:
+        writer = csv.DictWriter(out, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
-        writer.writerows(rows)
+        for file in sorted(os.listdir(RAW_DIR)):
+            if not file.endswith(".csv"):
+                continue
+            with open(os.path.join(RAW_DIR, file), newline="", encoding="utf-8") as f:
+                for r in csv.DictReader(f):
+                    page_url = r.get("page_url", "")
+                    playlist_url = r.get("playlist_url", "")
+                    if not page_url or not playlist_url:
+                        continue
+                    key = (page_url, playlist_url)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    writer.writerow(r)
 
-    print(f"[✓] Master CSV updated: {MASTER_CSV} ({len(rows)} rows)")
+    os.replace(tmp_path, MASTER_CSV)
+    print(f"[✓] Master CSV updated: {MASTER_CSV} ({len(seen)} rows)")
 
 # =========================
 # MAIN

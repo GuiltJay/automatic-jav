@@ -12,16 +12,24 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4.2.2
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
       # -------------------------
-      # Build Docker image
+      # Build Docker image (cached)
       # -------------------------
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
       - name: Build Docker image
-        run: |
-          docker build -t javguru-pipeline .
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          load: true
+          tags: javguru-pipeline
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       # -------------------------
       # Run pipeline container
@@ -37,9 +45,9 @@ jobs:
       # Build Astro Static Frontend
       # -------------------------
       - name: Setup Node.js
-        uses: actions/setup-node@v4.2.0
+        uses: actions/setup-node@v7.2.0
         with:
-          node-version: '22.14.0'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: app/package-lock.json
 
@@ -79,7 +87,7 @@ jobs:
       # Publish Pages
       # -------------------------
       - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4.0.0
+        uses: peaceiris/actions-gh-pages@v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./docs

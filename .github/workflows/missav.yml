@@ -13,14 +13,22 @@ jobs:
     steps:
       # ---------- CHECKOUT ----------
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
-      # ---------- BUILD DOCKER IMAGE ----------
+      # ---------- BUILD DOCKER IMAGE (CACHED) ----------
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+
       - name: Build Docker image
-        run: |
-          docker build -t missav-pipeline .
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          load: true
+          tags: missav-pipeline
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       # ---------- RUN MISSAV (VOLUME MOUNTED) ----------
       - name: Run MissAV pipeline
@@ -57,7 +65,7 @@ jobs:
 
       # ---------- 🚀 PUBLISH TO GITHUB PAGES ----------
       - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@v4.1.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./docs
