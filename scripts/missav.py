@@ -12,6 +12,8 @@ from typing import List, Optional
 from datetime import datetime, timezone
 import aiohttp
 
+from fetch_utils import fetch_crawl4ai, fetch_jina, is_cf_challenge
+
 # =========================
 # CONFIGURATION
 # =========================
@@ -117,13 +119,24 @@ class Fetcher:
         extra = f" | first_error={self.first_error}" if self.first_error else ""
         return f"[http:{label}] statuses: {statuses} | errors: {errors}{extra}"
 
+    async def _fallback(self, url: str) -> Optional[str]:
+        html = await fetch_jina(url)
+        if html:
+            return html
+        return await fetch_crawl4ai(url)
+
     async def fetch(self, url: str) -> Optional[str]:
         for attempt in range(MAX_RETRIES + 1):
             try:
                 async with self.session.get(url) as r:
                     self.status_counts[str(r.status)] += 1
                     if r.status == 200:
-                        return await r.text(errors="ignore")
+                        text = await r.text(errors="ignore")
+                        if is_cf_challenge(text):
+                            return await self._fallback(url)
+                        return text
+                    if r.status == 404:
+                        return None
                     if r.status in RETRYABLE_STATUSES and attempt < MAX_RETRIES:
                         retry_after = r.headers.get("Retry-After", "")
                         try:
@@ -132,7 +145,7 @@ class Fetcher:
                             delay = 1.0 * (2 ** attempt)
                         await asyncio.sleep(delay)
                         continue
-                    return None
+                    return await self._fallback(url)
             except Exception as exc:
                 name = type(exc).__name__
                 self.error_counts[name] += 1
@@ -141,7 +154,7 @@ class Fetcher:
                 if attempt < MAX_RETRIES:
                     await asyncio.sleep(1.0 * (2 ** attempt))
                     continue
-                return None
+                return await self._fallback(url)
         return None
 
 # =========================

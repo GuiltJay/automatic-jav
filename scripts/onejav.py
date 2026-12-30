@@ -5,7 +5,6 @@ import csv
 import json
 import os
 import re
-import random
 import time
 from bs4 import BeautifulSoup
 from dataclasses import dataclass, asdict
@@ -15,7 +14,8 @@ from typing import List, Optional
 from urllib.parse import urljoin, unquote
 
 import aiohttp
-from crawl4ai import AsyncWebCrawler
+
+from fetch_utils import fetch_with_retries
 
 # =========================
 # CONFIGURATION
@@ -72,90 +72,15 @@ FIELDNAMES = [
 ]
 
 # =========================
-# CF BOOTSTRAP (crawl4ai)
-# =========================
-
-async def get_cf_cookies(start_url: str) -> dict:
-    """Use crawl4ai ONCE to pass Cloudflare and extract cookies."""
-    print("🛡️  Getting Cloudflare clearance via crawl4ai (OneJAV)...")
-    try:
-        async with AsyncWebCrawler() as crawler:
-            res = await crawler.arun(start_url)
-            cookies = {}
-            if hasattr(res, "cookies") and res.cookies:
-                if isinstance(res.cookies, list):
-                    for c in res.cookies:
-                        if isinstance(c, dict) and "name" in c and "value" in c:
-                            cookies[c["name"]] = c["value"]
-                elif isinstance(res.cookies, dict):
-                    cookies.update(res.cookies)
-            if not cookies:
-                print("⚠️  No cookies extracted — fallback will be used")
-            else:
-                print(f"✅ CF cookies obtained: {list(cookies.keys())}")
-            return cookies
-    except Exception as e:
-        print(f"⚠️  crawl4ai CF bootstrap failed: {e}")
-        return {}
-
-
-# =========================
 # FETCH HELPERS
 # =========================
 
-async def fetch_aiohttp(
-    session: aiohttp.ClientSession,
-    url: str,
-) -> Optional[str]:
-    """Fast fetch using aiohttp with CF cookies."""
-    try:
-        async with session.get(url) as r:
-            if r.status == 404:
-                return None
-            if r.status != 200:
-                return None
-            text = await r.text(errors="ignore")
-            if "cf-browser-verification" in text.lower():
-                return None
-            return text
-    except asyncio.CancelledError:
-        raise
-    except Exception:
-        return None
-
-
-async def fetch_crawl4ai(url: str) -> Optional[str]:
-    """Last-resort fallback: full browser fetch via crawl4ai."""
-    try:
-        async with AsyncWebCrawler() as crawler:
-            res = await crawler.arun(url)
-            return res.html if res and res.html else None
-    except Exception:
-        return None
-
-
-async def fetch_with_retries(
+async def fetch_with_retries_compat(
     session: aiohttp.ClientSession,
     url: str,
     sem: asyncio.Semaphore,
 ) -> Optional[str]:
-    """Fetch with retries + crawl4ai fallback on final attempt."""
-    for attempt in range(MAX_RETRIES):
-        async with sem:
-            html = await fetch_aiohttp(session, url)
-        if html:
-            return html
-
-        # last-chance fallback
-        if attempt == MAX_RETRIES - 1:
-            print(f"🛡️  Fallback crawl4ai: {url}")
-            return await fetch_crawl4ai(url)
-
-        wait = min(8, 1.0 * (2 ** attempt)) * random.uniform(0.8, 1.2)
-        print(f"  -> Retry {attempt+1}/{MAX_RETRIES} for {url} (wait {wait:.1f}s)")
-        await asyncio.sleep(wait)
-
-    return None
+    return await fetch_with_retries(session, url, max_retries=MAX_RETRIES, sem=sem)
 
 
 # =========================
@@ -275,7 +200,7 @@ async def scrape_endpoint(
     fallback_date: str,
 ) -> List[TorrentItem]:
     """Fetch URL and extract TorrentItems."""
-    html = await fetch_with_retries(session, url, sem)
+    html = await fetch_with_retries_compat(session, url, sem)
     if not html:
         return []
     return parse_listing_page(html, fallback_date)
@@ -327,7 +252,7 @@ async def scrape_home_page(session: aiohttp.ClientSession, sem: asyncio.Semaphor
     """Extract 'Actress of the Day' and 'Featured Torrents' from Home."""
     print("\n--- Scraping Home Page ---")
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    html = await fetch_with_retries(session, f"{BASE_URL}/", sem)
+    html = await fetch_with_retries_compat(session, f"{BASE_URL}/", sem)
     if not html:
         return
 
@@ -377,7 +302,7 @@ async def scrape_new_actresses(session: aiohttp.ClientSession, sem: asyncio.Sema
     print("\n--- Scraping New Release Actresses ---")
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     url = f"{BASE_URL}/actress/?order=release"
-    html = await fetch_with_retries(session, url, sem)
+    html = await fetch_with_retries_compat(session, url, sem)
     if not html:
         return
 
@@ -458,9 +383,6 @@ def merge_all_csvs():
 # =========================
 
 async def main():
-    # Step 1 — pass CF once
-    cookies = await get_cf_cookies(f"{BASE_URL}/new")
-
     timeout = aiohttp.ClientTimeout(total=TIMEOUT)
     connector = aiohttp.TCPConnector(
         limit=60,
@@ -472,15 +394,18 @@ async def main():
 
     async with aiohttp.ClientSession(
         headers=HEADERS,
-        cookies=cookies,
         timeout=timeout,
         connector=connector,
     ) as session:
-        await scrape_dates(session, sem)
-        await scrape_lists(session, sem)
-        await scrape_tags(session, sem)
-        await scrape_home_page(session, sem)
-        await scrape_new_actresses(session, sem)
+        probe = await fetch_with_retries_compat(session, f"{BASE_URL}/new", sem)
+        if not probe:
+            print("⚠️  OneJAV is blocked by Cloudflare (direct and r.jina.ai); keeping existing data")
+        else:
+            await scrape_dates(session, sem)
+            await scrape_lists(session, sem)
+            await scrape_tags(session, sem)
+            await scrape_home_page(session, sem)
+            await scrape_new_actresses(session, sem)
 
     merge_all_csvs()
 

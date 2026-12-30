@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import csv
 import os
-import random
 import time
 from bs4 import BeautifulSoup
 from dataclasses import dataclass, asdict
@@ -13,7 +12,8 @@ from typing import List, Optional
 from urllib.parse import urljoin
 
 import aiohttp
-from crawl4ai import AsyncWebCrawler
+
+from fetch_utils import fetch_with_retries
 
 # =========================
 # CONFIGURATION
@@ -66,90 +66,15 @@ VIDEO_FIELDS = ["code", "title", "image_url", "page_url", "views", "date_scraped
 MODEL_FIELDS = ["name", "image_url", "page_url", "views", "date_scraped"]
 
 # =========================
-# CF BOOTSTRAP (crawl4ai)
-# =========================
-
-async def get_cf_cookies(start_url: str) -> dict:
-    """Use crawl4ai ONCE to pass Cloudflare and extract cookies."""
-    print("🛡️  Getting Cloudflare clearance via crawl4ai (JavCT)...")
-    try:
-        async with AsyncWebCrawler() as crawler:
-            res = await crawler.arun(start_url)
-            cookies = {}
-            if hasattr(res, "cookies") and res.cookies:
-                if isinstance(res.cookies, list):
-                    for c in res.cookies:
-                        if isinstance(c, dict) and "name" in c and "value" in c:
-                            cookies[c["name"]] = c["value"]
-                elif isinstance(res.cookies, dict):
-                    cookies.update(res.cookies)
-            if not cookies:
-                print("⚠️  No cookies extracted — fallback will be used")
-            else:
-                print(f"✅ CF cookies obtained: {list(cookies.keys())}")
-            return cookies
-    except Exception as e:
-        print(f"⚠️  crawl4ai CF bootstrap failed: {e}")
-        return {}
-
-
-# =========================
 # FETCH HELPERS
 # =========================
 
-async def fetch_aiohttp(
-    session: aiohttp.ClientSession,
-    url: str,
-) -> Optional[str]:
-    """Fast fetch using aiohttp with CF cookies."""
-    try:
-        async with session.get(url) as r:
-            if r.status == 404:
-                return None
-            if r.status != 200:
-                return None
-            text = await r.text(errors="ignore")
-            if "cf-browser-verification" in text.lower():
-                return None
-            return text
-    except asyncio.CancelledError:
-        raise
-    except Exception:
-        return None
-
-
-async def fetch_crawl4ai(url: str) -> Optional[str]:
-    """Last-resort fallback: full browser fetch via crawl4ai."""
-    try:
-        async with AsyncWebCrawler() as crawler:
-            res = await crawler.arun(url)
-            return res.html if res and res.html else None
-    except Exception:
-        return None
-
-
-async def fetch_with_retries(
+async def fetch_with_retries_compat(
     session: aiohttp.ClientSession,
     url: str,
     sem: asyncio.Semaphore,
 ) -> Optional[str]:
-    """Fetch with retries + crawl4ai fallback on final attempt."""
-    for attempt in range(MAX_RETRIES):
-        async with sem:
-            html = await fetch_aiohttp(session, url)
-        if html:
-            return html
-
-        # last-chance fallback
-        if attempt == MAX_RETRIES - 1:
-            print(f"🛡️  Fallback crawl4ai: {url}")
-            return await fetch_crawl4ai(url)
-
-        wait = min(8, 1.0 * (2 ** attempt)) * random.uniform(0.8, 1.2)
-        print(f"  -> Retry {attempt+1}/{MAX_RETRIES} for {url} (wait {wait:.1f}s)")
-        await asyncio.sleep(wait)
-
-    return None
+    return await fetch_with_retries(session, url, max_retries=MAX_RETRIES, sem=sem)
 
 
 # =========================
@@ -309,7 +234,7 @@ async def scrape_videos(session: aiohttp.ClientSession, sem: asyncio.Semaphore):
 
     async def _do_endpoint(name: str, path: str):
         url = urljoin(BASE_URL, path)
-        html = await fetch_with_retries(session, url, sem)
+        html = await fetch_with_retries_compat(session, url, sem)
         if html:
             items = parse_videos(html)
             save_items("videos", name, items)
@@ -322,7 +247,7 @@ async def scrape_categories_videos(session: aiohttp.ClientSession, sem: asyncio.
     """Scrape top N category pages."""
     print("\n--- Scraping Categories ---")
     url = urljoin(BASE_URL, "/categories")
-    html = await fetch_with_retries(session, url, sem)
+    html = await fetch_with_retries_compat(session, url, sem)
     if not html:
         return
 
@@ -331,7 +256,7 @@ async def scrape_categories_videos(session: aiohttp.ClientSession, sem: asyncio.
 
     async def _do_category(c_url: str):
         c_name = c_url.rstrip("/").split("/")[-1]
-        c_html = await fetch_with_retries(session, c_url, sem)
+        c_html = await fetch_with_retries_compat(session, c_url, sem)
         if c_html:
             items = parse_videos(c_html)
             save_items("categories", c_name, items)
@@ -344,7 +269,7 @@ async def scrape_models_page(session: aiohttp.ClientSession, sem: asyncio.Semaph
     """Scrape the models listing page."""
     print("\n--- Scraping Models ---")
     url = urljoin(BASE_URL, "/models")
-    html = await fetch_with_retries(session, url, sem)
+    html = await fetch_with_retries_compat(session, url, sem)
     if html:
         items = parse_models(html)
         save_items("models", "models_index", items, is_model=True)
@@ -410,9 +335,6 @@ def merge_csvs():
 # =========================
 
 async def main():
-    # Step 1 — pass CF once
-    cookies = await get_cf_cookies(BASE_URL)
-
     timeout = aiohttp.ClientTimeout(total=TIMEOUT)
     connector = aiohttp.TCPConnector(
         limit=40,
@@ -423,7 +345,6 @@ async def main():
 
     async with aiohttp.ClientSession(
         headers=HEADERS,
-        cookies=cookies,
         timeout=timeout,
         connector=connector,
     ) as session:
