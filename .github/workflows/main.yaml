@@ -144,7 +144,7 @@ jobs:
 
       - name: Run UI & Routing Verification
         run: |
-          pip install --no-cache-dir pytest playwright beautifulsoup4==4.15.0
+          pip install --no-cache-dir -r requirements.txt pytest playwright
           playwright install --with-deps chromium
           python3 -m pytest -q
 
