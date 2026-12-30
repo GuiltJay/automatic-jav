@@ -115,9 +115,9 @@ def test_overview_page_desktop(server_url, browser_instance):
 
     # Home is a recent-post feed with entries from every source.
     assert page.get_by_role("heading", name="Latest posts.").is_visible()
-    assert page.locator(".source-feed").count() == 4
-    assert page.locator(".post-card").count() == 24
-    for source in ["jav.guru", "missav", "onejav", "javct"]:
+    assert page.locator(".source-feed").count() == 6
+    assert page.locator(".post-card").count() == 36
+    for source in ["jav.guru", "missav", "onejav", "javct", "javenglish", "javhd"]:
         cards = page.locator(f'.post-card[data-source="{source}"]')
         assert cards.count() == 6
         dates = cards.evaluate_all("(cards) => cards.map(card => card.dataset.date)")

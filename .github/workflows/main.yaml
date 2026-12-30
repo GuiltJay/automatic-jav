@@ -96,6 +96,20 @@ jobs:
             bash javct_pipeline.sh
 
       # -------------------------
+      # RUN JAVENGLISH + JAVHD PIPELINE (override CMD)
+      # -------------------------
+      - name: Run JAVEnglish + JAVHD pipeline
+        run: |
+          docker run --rm \
+            -e CRAWL4AI_API_KEY \
+            -e CRAWL4AI_API_KEY_2 \
+            -e CRAWL4AI_MAX_REQUESTS \
+            -v "${GITHUB_WORKSPACE}/docs:/app/docs" \
+            -v "${GITHUB_WORKSPACE}/results:/app/results" \
+            scraper-pipeline \
+            bash extra_sources_pipeline.sh
+
+      # -------------------------
       # RUN AGGREGATOR PIPELINE (override CMD)
       # -------------------------
       - name: Run Aggregator pipeline

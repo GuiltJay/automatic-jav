@@ -78,6 +78,26 @@ def load_rows():
             for r in csv.DictReader(f):
                 add_row(r.get("page_url", "").strip(), r.get("date_scraped", "").strip())
 
+    # 5. JAVEnglish
+    javenglish_path = os.path.join(RESULTS_DIR, "javenglish.csv")
+    if os.path.isfile(javenglish_path):
+        with open(javenglish_path, newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                add_row(
+                    (r.get("page_url") or "").strip(),
+                    (r.get("date") or r.get("date_scraped") or "").strip(),
+                )
+
+    # 6. JAVHD
+    javhd_path = os.path.join(RESULTS_DIR, "javhd.csv")
+    if os.path.isfile(javhd_path):
+        with open(javhd_path, newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                add_row(
+                    (r.get("page_url") or "").strip(),
+                    (r.get("date") or r.get("date_scraped") or "").strip(),
+                )
+
     # newest-first by date_added, then by URL
     rows.sort(key=lambda x: (x["date_added"] or "", x["page_url"]), reverse=True)
     return rows

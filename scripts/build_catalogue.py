@@ -137,6 +137,59 @@ def build_catalogue():
                     "st": missav_lookup.get(code, []),
                     "d": (row.get("date_scraped") or "").strip(),
                 })
+
+    # 6. JAVEnglish items
+    javenglish_path = os.path.join(RESULTS_DIR, "javenglish.csv")
+    if os.path.isfile(javenglish_path):
+        with open(javenglish_path, newline="", encoding="utf-8") as f:
+            rows = sorted(
+                csv.DictReader(f),
+                key=lambda row: (row.get("date") or row.get("date_scraped") or "").strip(),
+                reverse=True,
+            )
+            for row in rows[:400]:
+                url = (row.get("page_url") or "").strip()
+                if not url or url in seen_urls:
+                    continue
+                seen_urls.add(url)
+                code = (row.get("code") or extract_code(url)).strip().upper()
+                items.append({
+                    "c": code,
+                    "t": (row.get("title") or code).strip(),
+                    "u": url,
+                    "i": (row.get("image_url") or "").strip(),
+                    "s": "javenglish",
+                    "act": (row.get("actresses") or "").strip(),
+                    "v": (row.get("views") or "").strip(),
+                    "d": (row.get("date") or row.get("date_scraped") or "").strip(),
+                })
+
+    # 7. JAVHD items
+    javhd_path = os.path.join(RESULTS_DIR, "javhd.csv")
+    if os.path.isfile(javhd_path):
+        with open(javhd_path, newline="", encoding="utf-8") as f:
+            rows = sorted(
+                csv.DictReader(f),
+                key=lambda row: (row.get("date") or row.get("date_scraped") or "").strip(),
+                reverse=True,
+            )
+            for row in rows[:400]:
+                url = (row.get("page_url") or "").strip()
+                if not url or url in seen_urls:
+                    continue
+                seen_urls.add(url)
+                code = (row.get("code") or extract_code(url)).strip().upper()
+                items.append({
+                    "c": code,
+                    "t": (row.get("title") or code).strip(),
+                    "u": url,
+                    "i": (row.get("image_url") or "").strip(),
+                    "s": "javhd",
+                    "act": (row.get("actresses") or "").strip(),
+                    "v": (row.get("views") or "").strip(),
+                    "d": (row.get("date") or row.get("date_scraped") or "").strip(),
+                })
+
     items.sort(key=lambda item: item.get("d") or "", reverse=True)
 
     envelope = {

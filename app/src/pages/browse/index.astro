@@ -45,6 +45,8 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
         <button type="button" data-src="missav" class="src-tab px-2.5 py-1 rounded bg-[var(--bg-shell)] hover:bg-[var(--bg-panel-hover)] text-[var(--text-dim)] border border-[var(--border-rule)] cursor-pointer">MissAV</button>
         <button type="button" data-src="onejav" class="src-tab px-2.5 py-1 rounded bg-[var(--bg-shell)] hover:bg-[var(--bg-panel-hover)] text-[var(--text-dim)] border border-[var(--border-rule)] cursor-pointer">OneJAV</button>
         <button type="button" data-src="javct" class="src-tab px-2.5 py-1 rounded bg-[var(--bg-shell)] hover:bg-[var(--bg-panel-hover)] text-[var(--text-dim)] border border-[var(--border-rule)] cursor-pointer">JavCT</button>
+        <button type="button" data-src="javenglish" class="src-tab px-2.5 py-1 rounded bg-[var(--bg-shell)] hover:bg-[var(--bg-panel-hover)] text-[var(--text-dim)] border border-[var(--border-rule)] cursor-pointer">JAVEnglish</button>
+        <button type="button" data-src="javhd" class="src-tab px-2.5 py-1 rounded bg-[var(--bg-shell)] hover:bg-[var(--bg-panel-hover)] text-[var(--text-dim)] border border-[var(--border-rule)] cursor-pointer">JAVHD</button>
       </div>
     </div>
 
@@ -171,10 +173,12 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 
         // Fallback to legacy individual feeds
         try {
-          const [missavRes, onejavRes, javctRes] = await Promise.allSettled([
+          const [missavRes, onejavRes, javctRes, javenglishRes, javhdRes] = await Promise.allSettled([
             fetch(`${BASE_URL}missav.json`).then(r => r.json()),
             fetch(`${BASE_URL}onejav.json`).then(r => r.json()),
             fetch(`${BASE_URL}javct.json`).then(r => r.json()),
+            fetch(`${BASE_URL}javenglish.json`).then(r => r.json()),
+            fetch(`${BASE_URL}javhd.json`).then(r => r.json()),
           ]);
 
           const combined = [];
@@ -225,6 +229,42 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
                 source_tag: item.source_tag || 'new',
                 streams: [],
                 date: item.date_scraped || ''
+              });
+            });
+          }
+
+          if (javenglishRes.status === 'fulfilled' && Array.isArray(javenglishRes.value)) {
+            javenglishRes.value.forEach(item => {
+              combined.push({
+                code: (item.code || '').toUpperCase(),
+                title: item.title || item.code || '',
+                page_url: item.page_url || '',
+                image_url: item.image_url || '',
+                actresses: item.actresses || '',
+                tags: item.tags || '',
+                views: item.views || '',
+                source: 'javenglish',
+                source_tag: item.source_tag || 'javenglish',
+                streams: [],
+                date: item.date || item.date_scraped || ''
+              });
+            });
+          }
+
+          if (javhdRes.status === 'fulfilled' && Array.isArray(javhdRes.value)) {
+            javhdRes.value.forEach(item => {
+              combined.push({
+                code: (item.code || '').toUpperCase(),
+                title: item.title || item.code || '',
+                page_url: item.page_url || '',
+                image_url: item.image_url || '',
+                actresses: item.actresses || '',
+                tags: item.tags || '',
+                views: item.views || '',
+                source: 'javhd',
+                source_tag: item.source_tag || 'javhd',
+                streams: [],
+                date: item.date || item.date_scraped || ''
               });
             });
           }
@@ -435,11 +475,19 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
           });
         };
 
+        const SOURCE_LABELS = {
+          'jav.guru': 'JAV.guru',
+          missav: 'MissAV',
+          onejav: 'OneJAV',
+          javct: 'JavCT',
+          javenglish: 'JAVEnglish',
+          javhd: 'JAVHD',
+        };
         const srcBadge = document.createElement('span');
         srcBadge.className = item.source_tag === 'jav.guru'
           ? 'px-1.5 py-0.5 rounded text-[10px] bg-cyan-950 text-[var(--accent-cyan)] border border-cyan-800 uppercase'
           : 'px-1.5 py-0.5 rounded text-[10px] bg-purple-950 text-purple-400 border border-purple-800 uppercase';
-        srcBadge.textContent = item.source === 'javct' ? 'JavCT' : (item.source === 'onejav' ? 'OneJAV' : item.source_tag || item.source);
+        srcBadge.textContent = SOURCE_LABELS[item.source] || item.source_tag || item.source;
 
         header.appendChild(codeSpan);
         header.appendChild(srcBadge);

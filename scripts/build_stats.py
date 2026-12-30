@@ -16,6 +16,8 @@ def load_data():
             "MissAV": 0,
             "OneJAV": 0,
             "JavCT": 0,
+            "JAVEnglish": 0,
+            "JAVHD": 0,
             "Models": 0
         },
         "timeline": defaultdict(int),
@@ -59,7 +61,19 @@ def load_data():
         with open(javct_path, newline="", encoding="utf-8") as f:
             stats["sources"]["JavCT"] = sum(1 for _ in csv.DictReader(f))
 
-    # 5. Models
+    # 5. JAVEnglish
+    javenglish_path = os.path.join(RESULTS_DIR, "javenglish.csv")
+    if os.path.exists(javenglish_path):
+        with open(javenglish_path, newline="", encoding="utf-8") as f:
+            stats["sources"]["JAVEnglish"] = sum(1 for _ in csv.DictReader(f))
+
+    # 6. JAVHD
+    javhd_path = os.path.join(RESULTS_DIR, "javhd.csv")
+    if os.path.exists(javhd_path):
+        with open(javhd_path, newline="", encoding="utf-8") as f:
+            stats["sources"]["JAVHD"] = sum(1 for _ in csv.DictReader(f))
+
+    # 7. Models
     models_path = os.path.join(RESULTS_DIR, "javct_models.csv")
     if os.path.exists(models_path):
         with open(models_path, newline="", encoding="utf-8") as f:

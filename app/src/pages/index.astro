@@ -8,6 +8,8 @@ const sources = [
   { id: 'missav', title: 'MissAV', label: '02 / STREAM INDEX', tone: 'green' },
   { id: 'onejav', title: 'OneJAV', label: '03 / TORRENT INDEX', tone: 'amber' },
   { id: 'javct', title: 'JavCT', label: '04 / RELEASE INDEX', tone: 'rose' },
+  { id: 'javenglish', title: 'JAVEnglish', label: '05 / ENGLISH SUBS', tone: 'blue' },
+  { id: 'javhd', title: 'JAVHD', label: '06 / HD INDEX', tone: 'violet' },
 ];
 const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
 let allItems: any[] = [];
@@ -63,7 +65,7 @@ const feeds = sources.map((source) => ({
 
 <BaseLayout
   title="Latest Posts Across All Sources · JAV.guru"
-  description="Recent indexed posts from JAV.guru, MissAV, OneJAV, and JavCT."
+  description="Recent indexed posts from JAV.guru, MissAV, OneJAV, JavCT, JAVEnglish, and JAVHD."
   currentPage="home"
   activeSource="Recent Posts"
   itemCount={`${feeds.reduce((sum, feed) => sum + feed.items.length, 0)} recent posts`}
@@ -71,7 +73,7 @@ const feeds = sources.map((source) => ({
   <div class="home-feed">
     <header class="feed-heading">
       <div>
-        <p class="eyebrow"><span class="signal" aria-hidden="true"></span> DAILY INGEST <span class="separator">/</span> FOUR SOURCES</p>
+        <p class="eyebrow"><span class="signal" aria-hidden="true"></span> DAILY INGEST <span class="separator">/</span> SIX SOURCES</p>
         <h1>Latest <span>posts.</span></h1>
         <p class="intro">Freshly indexed records, gathered into one rolling front page.</p>
       </div>
@@ -218,6 +220,8 @@ const feeds = sources.map((source) => ({
   .jump-link.green > span:first-child { background: #8cdbb1; }
   .jump-link.amber > span:first-child { background: #efbd68; }
   .jump-link.rose > span:first-child { background: #ed9688; }
+  .jump-link.blue > span:first-child { background: #7ec8f2; }
+  .jump-link.violet > span:first-child { background: #c4a7f5; }
   .jump-count { margin-left: 9px; color: var(--feed-muted); font-variant-numeric: tabular-nums; }
   .source-feed { padding-top: 37px; scroll-margin-top: 120px; }
   .source-heading {
@@ -293,9 +297,13 @@ const feeds = sources.map((source) => ({
   .source-feed.green .eyebrow, .source-feed.green .post-code { color: #8cdbb1; }
   .source-feed.amber .eyebrow, .source-feed.amber .post-code { color: #efbd68; }
   .source-feed.rose .eyebrow, .source-feed.rose .post-code { color: #ed9688; }
+  .source-feed.blue .eyebrow, .source-feed.blue .post-code { color: #7ec8f2; }
+  .source-feed.violet .eyebrow, .source-feed.violet .post-code { color: #c4a7f5; }
   .source-feed.green .post-card { border-top-color: #8cdbb1; }
   .source-feed.amber .post-card { border-top-color: #efbd68; }
   .source-feed.rose .post-card { border-top-color: #ed9688; }
+  .source-feed.blue .post-card { border-top-color: #7ec8f2; }
+  .source-feed.violet .post-card { border-top-color: #c4a7f5; }
   .empty-feed { padding: 24px; border: 1px dashed var(--feed-line); color: var(--feed-muted); font-size: 10px; }
   @media (max-width: 800px) { .post-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 560px) {

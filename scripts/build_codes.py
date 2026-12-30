@@ -71,6 +71,24 @@ def extract_all():
                 if c:
                     all_codes.add(c.upper())
 
+    # 5. JAVEnglish
+    javenglish_file = os.path.join(RESULTS_DIR, "javenglish.csv")
+    if os.path.isfile(javenglish_file):
+        with open(javenglish_file, newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                c = (row.get("code") or "").strip()
+                if c:
+                    all_codes.add(c.upper())
+
+    # 6. JAVHD
+    javhd_file = os.path.join(RESULTS_DIR, "javhd.csv")
+    if os.path.isfile(javhd_file):
+        with open(javhd_file, newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f):
+                c = (row.get("code") or "").strip()
+                if c:
+                    all_codes.add(c.upper())
+
     return sorted(guru), sorted(all_codes)
 
 
