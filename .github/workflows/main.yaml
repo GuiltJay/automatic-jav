@@ -125,7 +125,6 @@ jobs:
         uses: actions/setup-python@v7.1.0
         with:
           python-version: '3.13'
-          cache: 'pip'
 
       - name: Run UI & Routing Verification
         run: |
