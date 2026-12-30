@@ -147,6 +147,7 @@ def test_crawl4ai_disabled_without_key(monkeypatch):
         try:
             monkeypatch.setattr(fetch_utils, "CRAWL4AI_URL", base + "/tools/scrape")
             monkeypatch.delenv("CRAWL4AI_API_KEY", raising=False)
+            monkeypatch.delenv("CRAWL4AI_API_KEY_2", raising=False)
             monkeypatch.delenv("CRAWL4AI_MAX_REQUESTS", raising=False)
             assert await fetch_utils.fetch_crawl4ai("https://site.test/page") is None
         finally:
